@@ -790,7 +790,7 @@
 
         co.forEach(c => b.extend(c));
 
-        m3.fitBounds(b, { padding: 50, pitch: 55, bearing: 0, duration: 700 });
+        fit3DBounds(m3, b);
     }
 
     function update3DLine(fit) {

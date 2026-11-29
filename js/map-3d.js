@@ -556,6 +556,36 @@ function drawRoutesOn3DMap(results) {
    Fit / clear
    ========================================================= */
 
+/*
+ * Fit a 3D (pitched, terrain) map to bounds without being too close:
+ * fit flat first, then zoom out a little so peaks and the tilted view
+ * keep the whole route visible.
+ * Shared with the route editor (route-edit.js).
+ */
+function fit3DBounds(mapObj, bounds, extraZoomOut) {
+    const out = extraZoomOut === undefined ? 0.8 : extraZoomOut;
+
+    let camera = null;
+
+    try {
+        camera = mapObj.cameraForBounds(bounds, { padding: 60, bearing: 0 });
+    } catch (e) { /* fall back below */ }
+
+    if (!camera || !Number.isFinite(camera.zoom)) {
+        mapObj.fitBounds(bounds, { padding: 60, pitch: 55, bearing: 0, duration: 800, maxZoom: 14 });
+        return;
+    }
+
+    mapObj.easeTo({
+        center: camera.center,
+        zoom: Math.min(Math.max(camera.zoom - out, 1), 14.5),
+        pitch: 55,
+        bearing: 0,
+        duration: 800
+    });
+}
+
+
 function fit3DMapToRoutes(results) {
     if (!map3d || !map3dInitialized) {
         return;
@@ -584,12 +614,7 @@ function fit3DMapToRoutes(results) {
         return;
     }
 
-    map3d.fitBounds(bounds, {
-        padding: 50,
-        pitch: 55,
-        bearing: 0,
-        duration: 800
-    });
+    fit3DBounds(map3d, bounds);
 }
 
 

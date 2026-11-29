@@ -78,10 +78,11 @@ function handleDesktopSectionSwitch() {
         return;
     }
 
-    if (previous === 0 && count > 0) {
+    // first route selected -> open the analysis section.
+    // When all routes are removed the user stays where they are
+    // (the route sidebar is visible on desktop, no need to go home).
+    if (previous === 0 && count > 0 && activeSection === "home") {
         setActiveSection("analysis");
-    } else if (previous > 0 && count === 0) {
-        setActiveSection("home");
     }
 }
 
