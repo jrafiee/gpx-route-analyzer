@@ -200,7 +200,14 @@ function initializeMap() {
 
     baseLayers["خیابانی"].addTo(map);
 
-    L.control.layers(baseLayers, null, {
+    /* latest Sentinel-2 images: an overlay on top of the chosen base layer */
+    const overlays = {};
+
+    if (typeof isSentinel2Enabled === "function" && isSentinel2Enabled()) {
+        overlays[SENTINEL2_LABEL] = createSentinel2LeafletLayer();
+    }
+
+    L.control.layers(baseLayers, overlays, {
         position: "topright",
         collapsed: false
     }).addTo(map);

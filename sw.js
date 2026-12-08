@@ -1,5 +1,5 @@
 /* Service Worker - Mountain Route Compare */
-const VERSION = "v30";
+const VERSION = "v31";
 const SHELL_CACHE = "mrc-shell-" + VERSION;
 const RUNTIME_CACHE = "mrc-runtime-" + VERSION;
 
@@ -27,7 +27,7 @@ const SHELL_FILES = [
   "./", "index.html", "manifest.webmanifest",
   "css/fonts.css", "css/style.css", "css/toolbar.css", "css/responsive.css", "css/weather.css", "css/offline.css", "css/edit.css",
   "js/app-state.js", "js/gpx-reader.js", "js/route-analysis.js", "js/charts.js",
-  "js/ui.js", "js/route-selection.js", "js/speed.js", "js/map-2d.js",
+  "js/ui.js", "js/route-selection.js", "js/speed.js", "js/sentinel2.js", "js/map-2d.js",
   "js/map-3d.js", "js/track-geometry.js", "js/user-location.js",
   "js/weather.js", "js/map-3d-weather.js", "js/pmtiles.js", "js/offline-region.js", "js/route-edit.js", "js/app.js", "js/pwa.js",
   "partials/calculations.html", "data/sample/index.json",
@@ -47,7 +47,7 @@ const CACHEABLE_HOSTS = ["cdn.plot.ly", "unpkg.com"];
 
 /* map tile servers */
 const TILE_HOST_RE =
-  /(^|\.)(tile\.openstreetmap\.org|tile\.opentopomap\.org|server\.arcgisonline\.com|mapterhorn\.com|basemaps\.arcgis\.com)$/;
+  /(^|\.)(tile\.openstreetmap\.org|tile\.opentopomap\.org|server\.arcgisonline\.com|mapterhorn\.com|basemaps\.arcgis\.com|sh\.dataspace\.copernicus\.eu)$/;
 
 /* pathnames of the shell files (used to pick the right cache) */
 const SHELL_PATHS = new Set(

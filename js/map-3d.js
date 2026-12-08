@@ -96,6 +96,36 @@ const BASE_LAYER_MODES = {
 
 const BASE_LAYER_IDS = ["base-sat", "base-topo", "base-osm"];
 
+
+/* latest Sentinel-2 images (js/sentinel2.js): on / off on top of any base layer */
+const S2_ON = typeof isSentinel2Enabled === "function" && isSentinel2Enabled();
+const S2_STORAGE_KEY = "map3d-s2";
+
+let sentinel3DOn = (function () {
+    try {
+        return localStorage.getItem(S2_STORAGE_KEY) === "1";
+    } catch (e) {
+        return false;
+    }
+})();
+
+function applySentinel3D(on) {
+    sentinel3DOn = !!on;
+
+    try {
+        localStorage.setItem(S2_STORAGE_KEY, sentinel3DOn ? "1" : "0");
+    } catch (e) { /* ignore */ }
+
+    if (map3d && map3d.getLayer("s2-overlay")) {
+        map3d.setLayoutProperty("s2-overlay", "visibility", sentinel3DOn ? "visible" : "none");
+    }
+
+    document.querySelectorAll(".map3d-s2-btn").forEach(button => {
+        button.classList.toggle("active", sentinel3DOn);
+        button.setAttribute("aria-pressed", sentinel3DOn ? "true" : "false");
+    });
+}
+
 let currentBase3D = (function () {
     try {
         const saved = localStorage.getItem(BASE_LAYER_STORAGE_KEY);
@@ -172,6 +202,25 @@ function createBaseLayerControl() {
                 container.appendChild(button);
             });
 
+            if (S2_ON) {
+                const s2 = document.createElement("button");
+
+                s2.type = "button";
+                s2.className = "map3d-base-btn map3d-s2-btn";
+                s2.title = SENTINEL2_LABEL;
+                s2.setAttribute("aria-label", SENTINEL2_LABEL);
+                s2.setAttribute("aria-pressed", sentinel3DOn ? "true" : "false");
+                s2.innerHTML =
+                    '<span class="map3d-base-ico" aria-hidden="true">📡</span>' +
+                    '<span class="map3d-base-lbl">سنتینل ۲</span>';
+
+                s2.classList.toggle("active", sentinel3DOn);
+
+                s2.addEventListener("click", () => applySentinel3D(!sentinel3DOn));
+
+                container.appendChild(s2);
+            }
+
             this._container = container;
 
             return container;
@@ -247,6 +296,16 @@ function createMap3D() {
                     "&copy; OpenStreetMap contributors"
                 ),
 
+                ...(S2_ON
+                    ? {
+                        sentinel2: rasterSource(
+                            sentinel2TileTemplate(),
+                            SENTINEL2.maxNativeZoom,
+                            SENTINEL2.attribution
+                        )
+                    }
+                    : {}),
+
                 /*
                  * ONE elevation source for terrain AND hillshade.
                  * encoding / tileSize / maxzoom are explicit so nothing
@@ -267,6 +326,9 @@ function createMap3D() {
                 { id: "base-osm", type: "raster", source: "osm", layout: { visibility: "none" } },
                 { id: "base-sat", type: "raster", source: "satellite", layout: { visibility: "visible" } },
                 { id: "base-topo", type: "raster", source: "topo", layout: { visibility: "none" }, paint: { "raster-opacity": 1 } },
+                ...(S2_ON
+                    ? [{ id: "s2-overlay", type: "raster", source: "sentinel2", layout: { visibility: "none" } }]
+                    : []),
                 {
                     id: "hillshade",
                     type: "hillshade",
@@ -311,6 +373,10 @@ function createMap3D() {
         }
 
         applyBaseLayer3D(currentBase3D);
+
+        if (S2_ON) {
+            applySentinel3D(sentinel3DOn);
+        }
 
         map3dInitialized = true;
 
