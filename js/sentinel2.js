@@ -15,6 +15,10 @@
    If you prefer, create a layer with this script in the dashboard
    and set sendEvalscript to false.
 
+   Quota saving: only tiles within radiusKm of the loaded routes are
+   requested (both maps), and nothing below minZoom. Tiles outside the
+   corridor are never sent to Sentinel Hub (transparent / not drawn).
+
    Empty instanceId -> the layer is simply not offered.
    Load BEFORE map-2d.js and map-3d.js.
    ========================================================= */
@@ -26,6 +30,8 @@ const SENTINEL2 = {
     days: 60,                       // look back this many days
     maxCloud: 30,                   // max cloud cover of a scene (%)
     maxNativeZoom: 15,              // 10 m pixels: higher zooms are scaled (saves quota)
+    minZoom: 9,                     // no requests for very large areas
+    radiusKm: 3,                    // only tiles this close to a route (0 = no limit)
     host: "https://sh.dataspace.copernicus.eu/ogc/wms/",
     attribution: "Contains modified Copernicus Sentinel data &copy; ESA / Sentinel Hub (CDSE)"
 };
@@ -97,21 +103,148 @@ function sentinel2Url() {
     return SENTINEL2.host + encodeURIComponent(SENTINEL2.instanceId.trim());
 }
 
-/* 2D map (Leaflet) */
+/* =========================================================
+   Corridor around the routes: which tiles may be requested
+   ========================================================= */
+
+const S2_EARTH_KM = 40075.017;
+
+const s2Corridor = {
+    version: 0,
+    samples: null,          // [[lat, lon], ...] every ~200 m along all routes
+    zooms: new Map()        // zoom -> Set of x * 2^z + y
+};
+
+function sentinel2Samples() {
+    if (s2Corridor.samples) {
+        return s2Corridor.samples;
+    }
+
+    const out = [];
+    const results = typeof analysisResults !== "undefined" ? analysisResults : [];
+
+    results.forEach(result => {
+        const points = result.routeData && result.routeData.points;
+
+        if (!points) {
+            return;
+        }
+
+        let last = null;
+
+        points.forEach(p => {
+            const lat = p.latitude;
+            const lon = p.longitude;
+
+            if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+                return;
+            }
+
+            if (last) {
+                const dy = (lat - last[0]) * 111320;
+                const dx = (lon - last[1]) * 111320 * Math.cos(lat * Math.PI / 180);
+                const d = Math.hypot(dx, dy);
+
+                if (d < 150) {
+                    return;
+                }
+
+                // long gaps: points in between
+                const n = Math.floor(d / 200);
+
+                for (let k = 1; k <= n; k++) {
+                    const f = k / (n + 1);
+                    out.push([last[0] + (lat - last[0]) * f, last[1] + (lon - last[1]) * f]);
+                }
+            }
+
+            last = [lat, lon];
+            out.push(last);
+        });
+    });
+
+    s2Corridor.samples = out;
+
+    return out;
+}
+
+function sentinel2TileAllowed(z, x, y) {
+    if (!(SENTINEL2.radiusKm > 0)) {
+        return true;
+    }
+
+    let set = s2Corridor.zooms.get(z);
+
+    if (!set) {
+        set = new Set();
+
+        const n = Math.pow(2, z);
+
+        sentinel2Samples().forEach(([lat, lon]) => {
+            const cx = Math.floor((lon + 180) / 360 * n);
+            const cy = Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n);
+
+            const tileKm = S2_EARTH_KM * Math.cos(lat * Math.PI / 180) / n;
+            const r = Math.ceil(SENTINEL2.radiusKm / tileKm);
+
+            for (let tx = Math.max(0, cx - r); tx <= Math.min(n - 1, cx + r); tx++) {
+                for (let ty = Math.max(0, cy - r); ty <= Math.min(n - 1, cy + r); ty++) {
+                    set.add(tx * n + ty);
+                }
+            }
+        });
+
+        s2Corridor.zooms.set(z, set);
+    }
+
+    return set.has(x * Math.pow(2, z) + y);
+}
+
+
+/* =========================================================
+   2D map (Leaflet)
+   ========================================================= */
+
+const s2LeafletLayers = [];
+
 function createSentinel2LeafletLayer() {
-    return L.tileLayer.wms(sentinel2Url(), Object.assign({
+    // tiles outside the corridor are never created (no request at all)
+    const CorridorWMS = L.TileLayer.WMS.extend({
+        _isValidTile(coords) {
+            return L.TileLayer.WMS.prototype._isValidTile.call(this, coords) &&
+                sentinel2TileAllowed(coords.z, coords.x, coords.y);
+        }
+    });
+
+    const layer = new CorridorWMS(sentinel2Url(), Object.assign({
         version: "1.3.0",
         uppercase: true,
         tileSize: 256,
+        minZoom: SENTINEL2.minZoom,
         maxZoom: 19,
         maxNativeZoom: SENTINEL2.maxNativeZoom,
         crossOrigin: true,
         attribution: SENTINEL2.attribution
     }, sentinel2Params()));
+
+    s2LeafletLayers.push(layer);
+
+    return layer;
 }
 
-/* 3D map (MapLibre): tile URL template with {bbox-epsg-3857} */
-function sentinel2TileTemplate() {
+
+/* =========================================================
+   3D map (MapLibre): custom "s2://z/x/y" protocol
+   in the corridor -> real WMS request, outside -> blank tile
+   ========================================================= */
+
+const S2_HALF = 20037508.342789244;
+
+let s2ProtocolAdded = false;
+let s2BlankPromise = null;
+let s2Source3DMap = null;
+
+function sentinel2TileUrlForBbox(bbox) {
     const params = Object.assign({
         service: "WMS",
         request: "GetMap",
@@ -126,5 +259,112 @@ function sentinel2TileTemplate() {
         .map(([key, value]) => key.toUpperCase() + "=" + encodeURIComponent(value))
         .join("&");
 
-    return sentinel2Url() + "?" + query + "&BBOX={bbox-epsg-3857}";
+    return sentinel2Url() + "?" + query + "&BBOX=" + bbox.join(",");
 }
+
+function sentinel2BlankTile() {
+    if (!s2BlankPromise) {
+        const canvas = document.createElement("canvas");
+
+        canvas.width = 256;
+        canvas.height = 256;
+
+        s2BlankPromise = new Promise(resolve => canvas.toBlob(resolve, "image/png"))
+            .then(blob => blob.arrayBuffer());
+    }
+
+    return s2BlankPromise;
+}
+
+async function sentinel2LoadTile(params, abortController) {
+    const m = /^s2:\/\/(\d+)\/(\d+)\/(\d+)/.exec(params.url);
+
+    if (!m) {
+        throw new Error("Bad Sentinel-2 tile URL");
+    }
+
+    const z = +m[1];
+    const x = +m[2];
+    const y = +m[3];
+
+    if (!sentinel2TileAllowed(z, x, y)) {
+        return { data: await sentinel2BlankTile() };
+    }
+
+    const size = 2 * S2_HALF / Math.pow(2, z);
+
+    const bbox = [
+        -S2_HALF + x * size,
+        S2_HALF - (y + 1) * size,
+        -S2_HALF + (x + 1) * size,
+        S2_HALF - y * size
+    ];
+
+    const response = await fetch(sentinel2TileUrlForBbox(bbox), {
+        mode: "cors",
+        credentials: "omit",
+        signal: abortController && abortController.signal
+    });
+
+    if (!response.ok) {
+        throw new Error("Sentinel-2 HTTP " + response.status);
+    }
+
+    return { data: await response.arrayBuffer() };
+}
+
+function sentinel2TilesTemplate() {
+    return ["s2://{z}/{x}/{y}?v=" + s2Corridor.version];
+}
+
+/* raster source for the 3D map (call after MapLibre is loaded) */
+function sentinel2Source3D() {
+    if (!s2ProtocolAdded && window.maplibregl && window.maplibregl.addProtocol) {
+        window.maplibregl.addProtocol("s2", sentinel2LoadTile);
+        s2ProtocolAdded = true;
+    }
+
+    return {
+        type: "raster",
+        tiles: sentinel2TilesTemplate(),
+        tileSize: 256,
+        minzoom: SENTINEL2.minZoom,
+        maxzoom: SENTINEL2.maxNativeZoom,
+        attribution: SENTINEL2.attribution
+    };
+}
+
+function sentinel2Attach3D(mapObj) {
+    s2Source3DMap = mapObj;
+}
+
+
+/* =========================================================
+   Routes changed -> new corridor, visible tiles reloaded
+   ========================================================= */
+
+function sentinel2RoutesChanged() {
+    s2Corridor.version++;
+    s2Corridor.samples = null;
+    s2Corridor.zooms.clear();
+
+    s2LeafletLayers.forEach(layer => {
+        if (layer._map) {
+            layer.redraw();
+        }
+    });
+
+    if (s2Source3DMap) {
+        const source = s2Source3DMap.getSource("sentinel2");
+
+        if (source && typeof source.setTiles === "function") {
+            source.setTiles(sentinel2TilesTemplate());
+        }
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    if (isSentinel2Enabled() && typeof hookFunction === "function") {
+        hookFunction("redrawAllCharts", sentinel2RoutesChanged);
+    }
+});

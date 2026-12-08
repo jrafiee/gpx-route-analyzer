@@ -296,15 +296,8 @@ function createMap3D() {
                     "&copy; OpenStreetMap contributors"
                 ),
 
-                ...(S2_ON
-                    ? {
-                        sentinel2: rasterSource(
-                            sentinel2TileTemplate(),
-                            SENTINEL2.maxNativeZoom,
-                            SENTINEL2.attribution
-                        )
-                    }
-                    : {}),
+                /* only tiles near the routes are requested (js/sentinel2.js) */
+                ...(S2_ON ? { sentinel2: sentinel2Source3D() } : {}),
 
                 /*
                  * ONE elevation source for terrain AND hillshade.
@@ -375,6 +368,7 @@ function createMap3D() {
         applyBaseLayer3D(currentBase3D);
 
         if (S2_ON) {
+            sentinel2Attach3D(map3d);
             applySentinel3D(sentinel3DOn);
         }
 
