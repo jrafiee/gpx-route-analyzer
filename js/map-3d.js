@@ -96,6 +96,16 @@ const BASE_LAYER_MODES = {
 
 const BASE_LAYER_IDS = ["base-sat", "base-topo", "base-osm"];
 
+const TERRAIN_EXAGGERATION = 1.4;
+const GPX_LIFT_M = 5;   // slightly above the surface so GPX/DEM differences do not hide the line
+
+const GPX_ELEVATION_KEY = "map3d-gpx-ele";
+
+let gpxElevationOn = (function () {
+    try { return localStorage.getItem(GPX_ELEVATION_KEY) !== "0"; }
+    catch (e) { return true; }
+})();
+
 
 /* latest Sentinel-2 images (js/sentinel2.js): on / off on top of any base layer */
 const S2_ON = typeof isSentinel2Enabled === "function" && isSentinel2Enabled();
@@ -120,9 +130,8 @@ function applySentinel3D(on) {
         map3d.setLayoutProperty("s2-overlay", "visibility", sentinel3DOn ? "visible" : "none");
     }
 
-    document.querySelectorAll(".map3d-s2-btn").forEach(button => {
-        button.classList.toggle("active", sentinel3DOn);
-        button.setAttribute("aria-pressed", sentinel3DOn ? "true" : "false");
+    document.querySelectorAll(".map3d-s2-input").forEach(input => {
+        input.checked = sentinel3DOn;
     });
 }
 
@@ -170,8 +179,8 @@ function applyBaseLayer3D(mode) {
         map3d.setPaintProperty("hillshade", "hillshade-exaggeration", config.hillshade);
     }
 
-    document.querySelectorAll(".map3d-base-btn").forEach(button => {
-        button.classList.toggle("active", button.dataset.mode === mode);
+    document.querySelectorAll(".map3d-base-input").forEach(input => {
+        input.checked = input.dataset.mode === mode;
     });
 }
 
@@ -183,43 +192,70 @@ function createBaseLayerControl() {
 
             container.className = "maplibregl-ctrl map3d-base-ctrl";
 
+            /* same look as the Leaflet layers control of the 2D map:
+               base layers = radio buttons, overlays = check boxes */
+
+            function addRow(type, name, label, checked, className, onChange) {
+                const row = document.createElement("label");
+                const input = document.createElement("input");
+                const text = document.createElement("span");
+
+                input.type = type;
+                input.className = className;
+                input.checked = checked;
+
+                if (name) {
+                    input.name = name;
+                }
+
+                input.addEventListener("change", () => onChange(input));
+
+                text.textContent = label;
+
+                row.appendChild(input);
+                row.appendChild(text);
+                container.appendChild(row);
+
+                return input;
+            }
+
             Object.entries(BASE_LAYER_MODES).forEach(([mode, config]) => {
-                const button = document.createElement("button");
+                const input = addRow(
+                    "radio",
+                    "map3d-base",
+                    config.label,
+                    mode === currentBase3D,
+                    "map3d-base-input",
+                    () => applyBaseLayer3D(mode)
+                );
 
-                button.type = "button";
-                button.className = "map3d-base-btn";
-                button.dataset.mode = mode;
-                button.title = config.label;
-                button.setAttribute("aria-label", config.label);
-                button.innerHTML =
-                    `<span class="map3d-base-ico" aria-hidden="true">${config.icon}</span>` +
-                    `<span class="map3d-base-lbl">${config.label}</span>`;
-
-                button.classList.toggle("active", mode === currentBase3D);
-
-                button.addEventListener("click", () => applyBaseLayer3D(mode));
-
-                container.appendChild(button);
+                input.dataset.mode = mode;
             });
 
+            const separator = document.createElement("div");
+
+            separator.className = "map3d-base-sep";
+            container.appendChild(separator);
+
             if (S2_ON) {
-                const s2 = document.createElement("button");
-
-                s2.type = "button";
-                s2.className = "map3d-base-btn map3d-s2-btn";
-                s2.title = SENTINEL2_LABEL;
-                s2.setAttribute("aria-label", SENTINEL2_LABEL);
-                s2.setAttribute("aria-pressed", sentinel3DOn ? "true" : "false");
-                s2.innerHTML =
-                    '<span class="map3d-base-ico" aria-hidden="true">📡</span>' +
-                    '<span class="map3d-base-lbl">سنتینل ۲</span>';
-
-                s2.classList.toggle("active", sentinel3DOn);
-
-                s2.addEventListener("click", () => applySentinel3D(!sentinel3DOn));
-
-                container.appendChild(s2);
+                addRow(
+                    "checkbox",
+                    "",
+                    SENTINEL2_LABEL,
+                    sentinel3DOn,
+                    "map3d-s2-input",
+                    input => applySentinel3D(input.checked)
+                );
             }
+
+            addRow(
+                "checkbox",
+                "",
+                "مسیر در ارتفاع GPX",
+                gpxElevationOn,
+                "map3d-gpx-input",
+                input => applyGpxElevationMode(input.checked)
+            );
 
             this._container = container;
 
@@ -349,7 +385,7 @@ function createMap3D() {
     map3d.addControl(createBaseLayerControl(), "top-right");
 
     map3d.on("load", function () {
-        map3d.setTerrain({ source: "dem", exaggeration: 1.4 });
+        map3d.setTerrain({ source: "dem", exaggeration: TERRAIN_EXAGGERATION });
 
         /* sky + haze: depth and realism at high pitch */
         try {
@@ -422,6 +458,278 @@ function routeToGeoJSON(result) {
     }
 
     return { type: "FeatureCollection", features };
+}
+
+
+/* =========================================================
+   Route at GPX elevation (custom WebGL layer)
+
+   - each segment = a screen-space thick quad
+   - coordinates are stored relative to an origin (float32 precision)
+   - z = GPX elevation * terrain exaggeration (same space as the terrain mesh)
+   ========================================================= */
+
+const GPX_VS = `
+attribute vec3 a_p0;
+attribute vec3 a_p1;
+attribute vec2 a_s;      // x: 0 = start, 1 = end;  y: side (-1 / +1)
+attribute vec3 a_color;
+uniform mat4 u_m;
+uniform vec2 u_vp;
+uniform float u_w;
+varying vec3 v_color;
+void main() {
+    vec4 c0 = u_m * vec4(a_p0, 1.0);
+    vec4 c1 = u_m * vec4(a_p1, 1.0);
+    vec2 s0 = c0.xy / c0.w * u_vp * 0.5;
+    vec2 s1 = c1.xy / c1.w * u_vp * 0.5;
+    vec2 d = s1 - s0;
+    float l = length(d);
+    d = l > 0.0001 ? d / l : vec2(1.0, 0.0);
+    vec2 n = vec2(-d.y, d.x);
+    float isEnd = a_s.x;
+    vec4 c = isEnd < 0.5 ? c0 : c1;
+    vec2 off = (n * a_s.y + d * (isEnd < 0.5 ? -1.0 : 1.0)) * u_w * 0.5;
+    c.xy += off / (u_vp * 0.5) * c.w;
+    gl_Position = c;
+    v_color = a_color;
+}`;
+
+const GPX_FS = `
+precision mediump float;
+varying vec3 v_color;
+void main() { gl_FragColor = vec4(v_color * 0.95, 0.95); }`;
+
+const gpxLayerState = {
+    gl: null, program: null, loc: null,
+    vbo: null, ibo: null, indexCount: 0,
+    origin: [0, 0, 0], pending: null
+};
+
+const gpxColorCache = {};
+
+function gpxRgb(hex) {
+    if (!gpxColorCache[hex]) {
+        const v = parseInt(hex.slice(1), 16);
+        gpxColorCache[hex] = [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+    }
+    return gpxColorCache[hex];
+}
+
+function gpxCompile(gl, type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(shader));
+    }
+    return shader;
+}
+
+/* line features (with [lng, lat, ele]) -> typed arrays */
+function buildGpxRouteBuffers(features) {
+    if (!features.length) {
+        return null;
+    }
+
+    const MC = window.maplibregl.MercatorCoordinate;
+    const ex = map3d.getTerrain() ? map3d.getTerrain().exaggeration : TERRAIN_EXAGGERATION;
+
+    const first = features[0].geometry.coordinates[0];
+    const o = MC.fromLngLat([first[0], first[1]], 0);
+
+    const n = features.length;
+    const verts = new Float32Array(n * 4 * 11);
+    const index = new Uint32Array(n * 6);
+
+    let v = 0;
+
+    features.forEach((feature, i) => {
+        const [a, b] = feature.geometry.coordinates;
+
+        const pa = MC.fromLngLat([a[0], a[1]], a[2] * ex + GPX_LIFT_M);
+        const pb = MC.fromLngLat([b[0], b[1]], b[2] * ex + GPX_LIFT_M);
+
+        const rgb = gpxRgb(getSpeedColor(feature.properties.speed));
+
+        for (let k = 0; k < 4; k++) {
+            verts[v++] = pa.x - o.x; verts[v++] = pa.y - o.y; verts[v++] = pa.z;
+            verts[v++] = pb.x - o.x; verts[v++] = pb.y - o.y; verts[v++] = pb.z;
+            verts[v++] = k >> 1;                 // 0,0,1,1
+            verts[v++] = (k & 1) ? 1 : -1;       // side
+            verts[v++] = rgb[0]; verts[v++] = rgb[1]; verts[v++] = rgb[2];
+        }
+
+        const base = i * 4;
+        index.set([base, base + 1, base + 2, base + 1, base + 3, base + 2], i * 6);
+    });
+
+    return { verts, index, origin: [o.x, o.y, 0] };
+}
+
+function uploadGpxBuffers(gl, data) {
+    const s = gpxLayerState;
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, s.vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, data.verts, gl.STATIC_DRAW);
+
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data.index, gl.STATIC_DRAW);
+
+    s.indexCount = data.index.length;
+    s.origin = data.origin;
+}
+
+const gpxRouteLayer = {
+    id: "routes-gpx-3d",
+    type: "custom",
+    renderingMode: "3d",
+
+    onAdd(mapObj, gl) {
+        const s = gpxLayerState;
+
+        s.gl = gl;
+
+        if (!(typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext)) {
+            gl.getExtension("OES_element_index_uint");
+        }
+
+        const program = gl.createProgram();
+
+        gl.attachShader(program, gpxCompile(gl, gl.VERTEX_SHADER, GPX_VS));
+        gl.attachShader(program, gpxCompile(gl, gl.FRAGMENT_SHADER, GPX_FS));
+        gl.linkProgram(program);
+
+        s.program = program;
+
+        s.loc = {
+            p0: gl.getAttribLocation(program, "a_p0"),
+            p1: gl.getAttribLocation(program, "a_p1"),
+            s: gl.getAttribLocation(program, "a_s"),
+            color: gl.getAttribLocation(program, "a_color"),
+            m: gl.getUniformLocation(program, "u_m"),
+            vp: gl.getUniformLocation(program, "u_vp"),
+            w: gl.getUniformLocation(program, "u_w")
+        };
+
+        s.vbo = gl.createBuffer();
+        s.ibo = gl.createBuffer();
+
+        if (s.pending) {
+            uploadGpxBuffers(gl, s.pending);
+            s.pending = null;
+        }
+    },
+
+    render(gl, args) {
+        const s = gpxLayerState;
+
+        if (!gpxElevationOn || !s.indexCount) {
+            return;
+        }
+
+        // MapLibre v5: args object; older versions: the matrix itself
+        const m =
+            (args && args.defaultProjectionData && args.defaultProjectionData.mainMatrix) ||
+            (args && args.modelViewProjectionMatrix) ||
+            args;
+
+        // M * translate(origin): column 3 computed in double precision
+        const [ox, oy, oz] = s.origin;
+        const t = new Float32Array(m);
+
+        for (let r = 0; r < 4; r++) {
+            t[12 + r] = m[r] * ox + m[4 + r] * oy + m[8 + r] * oz + m[12 + r];
+        }
+
+        gl.useProgram(s.program);
+
+        gl.uniformMatrix4fv(s.loc.m, false, t);
+        gl.uniform2f(s.loc.vp, gl.drawingBufferWidth, gl.drawingBufferHeight);
+        gl.uniform1f(s.loc.w, 5 * (window.devicePixelRatio || 1));
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, s.vbo);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibo);
+
+        const stride = 11 * 4;
+
+        [[s.loc.p0, 3, 0], [s.loc.p1, 3, 12], [s.loc.s, 2, 24], [s.loc.color, 3, 32]]
+            .forEach(([loc, size, offset]) => {
+                gl.enableVertexAttribArray(loc);
+                gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset);
+            });
+
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthFunc(gl.LEQUAL);
+        gl.depthMask(false);
+
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+        gl.drawElements(gl.TRIANGLES, s.indexCount, gl.UNSIGNED_INT, 0);
+
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+
+        [s.loc.p0, s.loc.p1, s.loc.s, s.loc.color].forEach(loc => gl.disableVertexAttribArray(loc));
+    },
+
+    onRemove(mapObj, gl) {
+        const s = gpxLayerState;
+
+        if (s.vbo) { gl.deleteBuffer(s.vbo); }
+        if (s.ibo) { gl.deleteBuffer(s.ibo); }
+        if (s.program) { gl.deleteProgram(s.program); }
+
+        s.vbo = s.ibo = s.program = null;
+        s.indexCount = 0;
+    }
+};
+
+
+function setGpxRouteData(features) {
+    const s = gpxLayerState;
+    const data = buildGpxRouteBuffers(features);
+
+    if (!map3d.getLayer(gpxRouteLayer.id)) {
+        // under the numbered route markers
+        map3d.addLayer(
+            gpxRouteLayer,
+            map3d.getLayer("route-labels-3d") ? "route-labels-3d" : undefined
+        );
+    }
+
+    if (!data) {
+        s.indexCount = 0;
+    } else if (s.gl && s.vbo) {
+        uploadGpxBuffers(s.gl, data);
+    } else {
+        s.pending = data;
+    }
+
+    applyGpxElevationMode(gpxElevationOn);
+}
+
+
+/* true = route at GPX elevation, false = draped on the terrain (old behaviour) */
+function applyGpxElevationMode(on) {
+    gpxElevationOn = !!on;
+
+    try {
+        localStorage.setItem(GPX_ELEVATION_KEY, gpxElevationOn ? "1" : "0");
+    } catch (e) { /* ignore */ }
+
+    if (map3d && map3d.getLayer("routes-3d")) {
+        map3d.setPaintProperty("routes-3d", "line-opacity", gpxElevationOn ? 0 : 0.95);
+    }
+
+    document.querySelectorAll(".map3d-gpx-input").forEach(input => {
+        input.checked = gpxElevationOn;
+    });
+
+    if (map3d) {
+        map3d.triggerRepaint();
+    }
 }
 
 
@@ -604,6 +912,8 @@ function drawRoutesOn3DMap(results) {
         });
     }
 
+    setGpxRouteData(lineFeatures);
+
     bindRouteEvents();
 
     createSpeedLegend(document.getElementById("map-3d"));
@@ -683,7 +993,7 @@ function clear3DMap() {
         return;
     }
 
-    ["route-label-text-3d", "route-labels-3d", "routes-3d"].forEach(id => {
+    ["route-label-text-3d", "route-labels-3d", "routes-gpx-3d", "routes-3d"].forEach(id => {
         if (map3d.getLayer(id)) {
             map3d.removeLayer(id);
         }

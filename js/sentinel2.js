@@ -66,7 +66,7 @@ function adj(a, tx, ty, maxC) {
 const sRGB = (c) => c <= 0.0031308 ? (12.92 * c) : (1.055 * Math.pow(c, 0.41666666666) - 0.055);
 `;
 
-const SENTINEL2_LABEL = "سنتینل ۲ (جدیدترین تصویر)";
+const SENTINEL2_LABEL = "سنتینل ۲";
 
 function isSentinel2Enabled() {
     return typeof SENTINEL2.instanceId === "string" && SENTINEL2.instanceId.trim() !== "";

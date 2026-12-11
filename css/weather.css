@@ -1156,33 +1156,41 @@ body .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: v
    --------------------------------------------------------- */
 
 .map3d-base-ctrl {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 6px;
+    min-width: 120px;
+    padding: 6px 10px 6px 8px;
     background: var(--card-bg, #fff);
-    border: 1px solid var(--border-color, #ccc);
-    border-radius: 10px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+    color: var(--text-primary, #222);
+    border-radius: 5px;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, .65);
+    font-size: 13px;
+    line-height: 1.5;
     direction: rtl;
+    text-align: right;
 }
 
-.map3d-base-btn {
-    min-width: 110px;
-    padding: 6px 10px;
-    border: 1px solid var(--border-color, #ccc);
-    border-radius: 7px;
-    background: transparent;
-    color: var(--text-primary, #222);
-    font-family: inherit;
-    font-size: 12px;
-    text-align: right;
+.map3d-base-ctrl label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0;
+    cursor: pointer;
+    user-select: none;
+}
+
+.map3d-base-ctrl input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    flex-shrink: 0;
+    accent-color: var(--primary-blue, #17a98a);
     cursor: pointer;
 }
 
-.map3d-base-btn:hover { background: var(--accent-light, #eee); }
-.map3d-base-btn.active { background: var(--accent, #0b7a66); border-color: var(--accent, #0b7a66); color: #fff; font-weight: 700; }
-.map3d-base-ico { margin-inline-end: 6px; }
+.map3d-base-sep {
+    height: 1px;
+    margin: 5px -6px 5px -4px;
+    background: var(--border-color, #ddd);
+}
 
 /* ---------------------------------------------------------
    Mobile (must stay after the rules above)
@@ -1212,23 +1220,6 @@ body .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: v
     #map-3d.wx3d-ov-on .maplibregl-ctrl-top-left,
     #map-3d.wx3d-ov-on .maplibregl-ctrl-top-right { margin-top: 72px; }
 
-    /* base-layer switcher: icons only */
-    .map3d-base-ctrl { gap: 3px; padding: 3px; border-radius: 9px; }
-
-    .map3d-base-btn {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 34px;
-        height: 34px;
-        min-width: 0;
-        padding: 0;
-        font-size: 17px;
-        line-height: 1;
-    }
-
-    .map3d-base-lbl { display: none; }
-    .map3d-base-ico { margin: 0; }
 }
 
 
