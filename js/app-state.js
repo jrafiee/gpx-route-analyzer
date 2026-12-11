@@ -118,6 +118,15 @@ function applyTheme() {
         );
     });
 
+    const menuTheme = document.getElementById("menu-theme");
+
+    if (menuTheme) {
+        menuTheme.innerHTML =
+            '<svg class="ico" aria-hidden="true"><use href="#' +
+            (isDark ? "i-sun" : "i-moon") + '"/></svg>' +
+            "<span>" + (isDark ? "حالت روشن" : "حالت تاریک") + "</span>";
+    }
+
     // scrollbars and form controls follow the theme
     document.documentElement.style.colorScheme = isDark ? "dark" : "light";
 
@@ -260,8 +269,7 @@ function getSectionFromHash() {
 
     const found = APP_SECTIONS.find(id => SECTION_HASHES[id] === "#/" + key) || null;
 
-    // the route editor is desktop only
-    return found === "edit" && window.innerWidth <= 900 ? null : found;
+    return found;
 }
 
 function writeSectionHash(sectionId) {
@@ -324,6 +332,7 @@ function setActiveSection(sectionId) {
 
     markActiveNav(".bottom-nav-item", sectionId);
     markActiveNav(".desktop-nav-item", sectionId);
+    markActiveNav(".mobile-menu-item", sectionId);
     updateRouteMeta(sectionId);
 
     // draw whatever was postponed while this section was hidden

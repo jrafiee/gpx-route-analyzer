@@ -1,9 +1,5 @@
 /* Route editor (js/route-edit.js) - desktop only. Load AFTER offline.css */
 
-@media (max-width: 900px) {
-    #section-edit, .desktop-nav-item[data-target="edit"] { display: none !important; }
-}
-
 #section-edit input, #section-edit select {
     min-height: 32px; padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 8px;
     background: var(--bg-main); color: var(--text-primary); font-family: inherit; font-size: 13px;

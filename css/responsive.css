@@ -304,3 +304,61 @@
     .hourly-jump-btn,
     .weather-hourly-button { min-height: 44px; }
 }
+
+
+/* =========================================================
+   Hamburger menu (phones / tablets)
+   ========================================================= */
+
+.app-topbar .menu-toggle,
+.mobile-menu { display: none; }
+
+@media (max-width: 900px) {
+
+    /* theme toggle moves into the menu */
+    .app-topbar .theme-toggle { display: none; }
+    .app-topbar .menu-toggle { display: inline-flex; }
+
+    .mobile-menu:not([hidden]) {
+        position: fixed;
+        top: calc(56px + env(safe-area-inset-top, 0px));
+        left: 10px;
+        z-index: 1060;
+        display: flex;
+        flex-direction: column;
+        min-width: 230px;
+        padding: 6px;
+        border: 1px solid var(--border-color);
+        border-radius: 14px;
+        background: var(--card-bg);
+        color: var(--text-primary);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+        animation: fadeIn 0.15s ease;
+    }
+
+    .mobile-menu-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        min-height: 48px;
+        padding: 0 14px;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        color: inherit;
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        text-align: right;
+        cursor: pointer;
+    }
+
+    .mobile-menu-item .ico { width: 20px; height: 20px; color: var(--accent); }
+    .mobile-menu-item:hover,
+    .mobile-menu-item:active { background: var(--accent-light); }
+    .mobile-menu-item.active { background: var(--accent-light); color: var(--accent); }
+
+    /* the full-screen navigation page hides the top bar, so its menu goes too */
+    body[data-section="navigation"] .mobile-menu { display: none !important; }
+}

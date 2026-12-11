@@ -276,8 +276,58 @@ function initializeHomeActions() {
     });
 }
 
+function initializeHamburgerMenu() {
+    const toggle = document.getElementById("menu-toggle");
+    const menu = document.getElementById("mobile-menu");
+
+    if (!toggle || !menu) {
+        return;
+    }
+
+    function setOpen(open) {
+        menu.hidden = !open;
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        toggle.setAttribute("aria-label", open ? "بستن منو" : "منو");
+        toggle.innerHTML =
+            '<svg class="ico" aria-hidden="true"><use href="#' +
+            (open ? "i-close" : "i-menu") + '"/></svg>';
+    }
+
+    toggle.addEventListener("click", event => {
+        event.stopPropagation();
+        setOpen(menu.hidden);
+    });
+
+    // any item closes the menu (navigation itself is handled by [data-goto])
+    menu.addEventListener("click", event => {
+        if (event.target.closest(".mobile-menu-item")) {
+            setOpen(false);
+        }
+    });
+
+    document.addEventListener("click", event => {
+        if (!menu.hidden && !menu.contains(event.target) && !toggle.contains(event.target)) {
+            setOpen(false);
+        }
+    });
+
+    window.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !menu.hidden) {
+            setOpen(false);
+            toggle.focus();
+        }
+    });
+
+    window.addEventListener("resize", () => {
+        if (window.innerWidth > 900 && !menu.hidden) {
+            setOpen(false);
+        }
+    });
+}
+
 function initializeUIEvents() {
     initializeHomeActions();
+    initializeHamburgerMenu();
     initializeSkipLink();
 
     document.querySelectorAll(".bottom-nav-item, .desktop-nav-item").forEach(item => {

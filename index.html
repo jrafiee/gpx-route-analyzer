@@ -82,6 +82,8 @@
     <symbol id="i-slope" viewBox="0 0 24 24"><path d="M3 20h18L9 6z"/></symbol>
     <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></symbol>
     <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
 </svg>
 
 <!-- Top Bar -->
@@ -119,8 +121,28 @@
         <button type="button" class="icon-btn theme-toggle" onclick="toggleTheme()" aria-label="تغییر به حالت تاریک" title="حالت تاریک">
             <svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg>
         </button>
+
+        <button type="button" class="icon-btn menu-toggle" id="menu-toggle"
+                aria-label="منو" aria-haspopup="true" aria-expanded="false" aria-controls="mobile-menu">
+            <svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg>
+        </button>
     </div>
 </header>
+
+<div class="mobile-menu" id="mobile-menu" hidden>
+    <button type="button" class="mobile-menu-item" id="menu-theme" onclick="toggleTheme()">
+        <svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg>
+        <span>حالت تاریک</span>
+    </button>
+    <button type="button" class="mobile-menu-item" data-goto="edit" data-target="edit">
+        <svg class="ico" aria-hidden="true"><use href="#i-slope"/></svg>
+        <span>ویرایش مسیر</span>
+    </button>
+    <button type="button" class="mobile-menu-item" data-goto="guide" data-target="guide">
+        <svg class="ico" aria-hidden="true"><use href="#i-book"/></svg>
+        <span>راهنما و درباره ما</span>
+    </button>
+</div>
 
 <div class="workspace-overlay" id="workspace-overlay" aria-hidden="true"></div>
 
