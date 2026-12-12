@@ -790,7 +790,7 @@
 
         co.forEach(c => b.extend(c));
 
-        fit3DBounds(m3, b);
+        fit3DBounds(m3, b, getReliefM(E.cur.points));
     }
 
     function update3DLine(fit) {

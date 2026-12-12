@@ -927,14 +927,18 @@ function drawRoutesOn3DMap(results) {
    ========================================================= */
 
 /*
- * Fit a 3D (pitched, terrain) map to bounds without being too close:
- * fit flat first, then zoom out a little so peaks and the tilted view
- * keep the whole route visible.
+ * Fit a 3D (pitched, terrain) map to bounds without being too close.
  * Shared with the route editor (route-edit.js).
+ *
+ * The camera is moved with jumpTo, not easeTo: on the first opening the
+ * DEM tiles are not loaded yet, and an animated move made at elevation 0
+ * ends up almost on top of the mountain when the terrain arrives.
+ * The same view is applied once more after the terrain has loaded,
+ * unless the user has already moved the map.
+ *
+ * reliefM : elevation range of the route (m); more relief = more zoom out
  */
-function fit3DBounds(mapObj, bounds, extraZoomOut) {
-    const out = extraZoomOut === undefined ? 0.8 : extraZoomOut;
-
+function fit3DBounds(mapObj, bounds, reliefM) {
     let camera = null;
 
     try {
@@ -942,17 +946,70 @@ function fit3DBounds(mapObj, bounds, extraZoomOut) {
     } catch (e) { /* fall back below */ }
 
     if (!camera || !Number.isFinite(camera.zoom)) {
-        mapObj.fitBounds(bounds, { padding: 60, pitch: 55, bearing: 0, duration: 800, maxZoom: 14 });
+        mapObj.fitBounds(bounds, { padding: 60, pitch: 55, bearing: 0, duration: 0, maxZoom: 13 });
         return;
     }
 
-    mapObj.easeTo({
+    const sw = bounds.getSouthWest();
+    const ne = bounds.getNorthEast();
+
+    const sizeM = Math.max(1000, Math.hypot(
+        (ne.lat - sw.lat) * 111320,
+        (ne.lng - sw.lng) * 111320 * Math.cos(ne.lat * Math.PI / 180)
+    ));
+
+    const relief = (Number.isFinite(reliefM) ? reliefM : 0) * TERRAIN_EXAGGERATION;
+
+    const zoomOut = 0.8 + Math.min(1.2, Math.log2(1 + relief / sizeM));
+
+    const view = {
         center: camera.center,
-        zoom: Math.min(Math.max(camera.zoom - out, 1), 14.5),
+        zoom: Math.min(Math.max(camera.zoom - zoomOut, 1), 14),
         pitch: 55,
-        bearing: 0,
-        duration: 800
+        bearing: 0
+    };
+
+    mapObj.stop();
+    mapObj.jumpTo(view);
+
+    // only the latest fit may be re-applied
+    const token = (mapObj._fitToken || 0) + 1;
+
+    mapObj._fitToken = token;
+
+    let userMoved = false;
+
+    const onMove = event => {
+        if (event.originalEvent) {
+            userMoved = true;
+        }
+    };
+
+    mapObj.on("movestart", onMove);
+
+    mapObj.once("idle", () => {
+        mapObj.off("movestart", onMove);
+
+        if (!userMoved && mapObj._fitToken === token) {
+            mapObj.jumpTo(view);
+        }
     });
+}
+
+
+/* elevation range (m) of a list of points */
+function getReliefM(points) {
+    let min = Infinity;
+    let max = -Infinity;
+
+    points.forEach(point => {
+        if (Number.isFinite(point.elevation)) {
+            min = Math.min(min, point.elevation);
+            max = Math.max(max, point.elevation);
+        }
+    });
+
+    return max > min ? max - min : 0;
 }
 
 
@@ -964,6 +1021,7 @@ function fit3DMapToRoutes(results) {
     const bounds = new window.maplibregl.LngLatBounds();
 
     let hasPoints = false;
+    const allPoints = [];
 
     results.forEach(result => {
         const points = result.routeData?.points;
@@ -976,6 +1034,7 @@ function fit3DMapToRoutes(results) {
             if (Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) {
                 bounds.extend([point.longitude, point.latitude]);
                 hasPoints = true;
+                allPoints.push(point);
             }
         });
     });
@@ -984,7 +1043,7 @@ function fit3DMapToRoutes(results) {
         return;
     }
 
-    fit3DBounds(map3d, bounds);
+    fit3DBounds(map3d, bounds, getReliefM(allPoints));
 }
 
 
