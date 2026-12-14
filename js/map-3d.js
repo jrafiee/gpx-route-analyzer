@@ -97,6 +97,7 @@ const BASE_LAYER_MODES = {
 const BASE_LAYER_IDS = ["base-sat", "base-topo", "base-osm"];
 
 const TERRAIN_EXAGGERATION = 1.4;
+const HIDDEN_PART_ALPHA = 0.5;   // opacity of route parts that are under the terrain surface
 const GPX_LIFT_M = 5;   // slightly above the surface so GPX/DEM differences do not hide the line
 
 const GPX_ELEVATION_KEY = "map3d-gpx-ele";
@@ -498,7 +499,8 @@ void main() {
 const GPX_FS = `
 precision mediump float;
 varying vec3 v_color;
-void main() { gl_FragColor = vec4(v_color * 0.95, 0.95); }`;
+uniform float u_a;
+void main() { gl_FragColor = vec4(v_color * u_a, u_a); }`;
 
 const gpxLayerState = {
     gl: null, program: null, loc: null,
@@ -609,7 +611,8 @@ const gpxRouteLayer = {
             color: gl.getAttribLocation(program, "a_color"),
             m: gl.getUniformLocation(program, "u_m"),
             vp: gl.getUniformLocation(program, "u_vp"),
-            w: gl.getUniformLocation(program, "u_w")
+            w: gl.getUniformLocation(program, "u_w"),
+            a: gl.getUniformLocation(program, "u_a")
         };
 
         s.vbo = gl.createBuffer();
@@ -660,14 +663,23 @@ const gpxRouteLayer = {
             });
 
         gl.enable(gl.DEPTH_TEST);
-        gl.depthFunc(gl.LEQUAL);
         gl.depthMask(false);
 
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
+        // pass 1: parts above the terrain (fully visible)
+        gl.depthFunc(gl.LEQUAL);
+        gl.uniform1f(s.loc.a, 0.95);
         gl.drawElements(gl.TRIANGLES, s.indexCount, gl.UNSIGNED_INT, 0);
 
+        // pass 2: parts hidden under the terrain surface (DEM higher than GPX):
+        // drawn semi-transparent so the whole route stays visible
+        gl.depthFunc(gl.GREATER);
+        gl.uniform1f(s.loc.a, HIDDEN_PART_ALPHA);
+        gl.drawElements(gl.TRIANGLES, s.indexCount, gl.UNSIGNED_INT, 0);
+
+        gl.depthFunc(gl.LEQUAL);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
 
