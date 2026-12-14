@@ -10,6 +10,30 @@ if ("serviceWorker" in navigator) {
     });
 }
 
+/*
+ * Lazy files are not pre-cached on phones. They are cached in the
+ * background only on desktop, in the installed app, or when the user
+ * downloads an offline map.
+ */
+function cacheLazyFiles(files) {
+    if (!("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.ready.then(reg =>
+        reg.active.postMessage({ type: "cache-lazy", files }));
+}
+
+window.addEventListener("load", () => {
+    if (navigator.connection && navigator.connection.saveData) return;
+
+    const desktop = matchMedia("(min-width: 901px) and (pointer: fine)").matches;
+    const installed =
+        matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+
+    if (desktop) cacheLazyFiles(Object.values(LAZY_SCRIPTS));
+    else if (installed) cacheLazyFiles([LAZY_SCRIPTS.plotly]);
+});
+
+window.addEventListener("appinstalled", () => cacheLazyFiles([LAZY_SCRIPTS.plotly]));
+
 /* ---------- دکمه نصب ---------- */
 /* (not in the phone header: it is offered in the guide page; desktop keeps the header slot) */
 let deferredInstallPrompt = null;

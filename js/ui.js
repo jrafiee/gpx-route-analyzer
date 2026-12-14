@@ -99,7 +99,40 @@ let chartsNeedRedraw = false;
 let mapNeedsRedraw = false;
 let weatherNeedsRedraw = false;
 
+let chartsLibraryPending = false;
+
 function drawAnalysisCharts() {
+    const box = document.getElementById("elevation-chart");
+
+    if (!window.Plotly) {
+        if (chartsLibraryPending) {
+            return;
+        }
+
+        chartsLibraryPending = true;
+        box.textContent = "در حال بارگذاری نمودارها…";
+
+        loadPlotly()
+            .then(() => {
+                chartsLibraryPending = false;
+                requestChartsRedraw();
+            })
+            .catch(error => {
+                console.error(error);
+                chartsLibraryPending = false;
+                chartsNeedRedraw = true;
+                box.textContent =
+                    "نمودارها بارگذاری نشدند؛ اتصال را بررسی کنید و بخش تحلیل را دوباره باز کنید.";
+            });
+
+        return;
+    }
+
+    // remove the loading / error text (box.data exists once Plotly has drawn)
+    if (!box.data) {
+        box.textContent = "";
+    }
+
     drawElevationProfile(analysisResults);
     drawSlopeDistribution(analysisResults);
     drawDifficultyScoreChart(analysisResults);

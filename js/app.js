@@ -21,14 +21,13 @@ function loadHeroImage() {
 
 
 /*
- * Plotly / Leaflet are loaded from vendor/ (own server, see
- * download-vendor.sh). If a script is missing there, the CDN copy is
- * loaded instead (the Leaflet stylesheet has its own onerror fallback
+ * Leaflet is loaded from vendor/ (own server, see download-vendor.sh).
+ * Plotly is loaded from there only when a chart is first needed.
+ * If a script is missing, the CDN copy is loaded instead (the Leaflet stylesheet has its own onerror fallback
  * in index.html).
  */
 
 const LIBRARY_FALLBACKS = {
-    Plotly: "https://cdn.plot.ly/plotly-basic-2.35.2.min.js",
     L: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
 };
 
@@ -52,6 +51,7 @@ function loadScriptOnce(src, timeoutMs = 8000) {
 
         script.onerror = () => {
             clearTimeout(timer);
+            script.remove();
             reject(new Error("Cannot load " + src));
         };
 
@@ -71,6 +71,62 @@ async function ensureLibraries() {
     if (jobs.length > 0) {
         await Promise.allSettled(jobs);
     }
+
+}
+
+
+const PLOTLY_CDN = "https://cdn.plot.ly/plotly-basic-2.35.2.min.js";
+
+let plotlyPromise = null;
+
+function loadPlotly() {
+
+    if (window.Plotly) {
+        return Promise.resolve();
+    }
+
+    if (!plotlyPromise) {
+        // long timeout: about 1 MB on a slow mobile network
+        plotlyPromise = loadScriptOnce(LAZY_SCRIPTS.plotly, 30000)
+            .catch(() => loadScriptOnce(PLOTLY_CDN, 30000))
+            .catch(error => {
+                plotlyPromise = null;   // allow a retry
+                throw error;
+            });
+    }
+
+    return plotlyPromise;
+
+}
+
+
+/* the route editor needs Plotly; it initialises itself when loaded */
+let routeEditorPromise = null;
+
+function ensureRouteEditor() {
+
+    if (routeEditorPromise) {
+        return routeEditorPromise;
+    }
+
+    const title = document.querySelector("#ed-empty .empty-state-title");
+
+    title.dataset.text = title.dataset.text || title.textContent;
+    title.textContent = "در حال بارگذاری ویرایشگر…";
+
+    routeEditorPromise = loadPlotly()
+        .then(() => loadScriptOnce(LAZY_SCRIPTS.editor, 30000))
+        .then(() => {
+            title.textContent = title.dataset.text;
+        })
+        .catch(error => {
+            console.error(error);
+            routeEditorPromise = null;
+            title.textContent =
+                "ویرایشگر بارگذاری نشد؛ اتصال را بررسی کنید و این بخش را دوباره باز کنید.";
+        });
+
+    return routeEditorPromise;
 
 }
 

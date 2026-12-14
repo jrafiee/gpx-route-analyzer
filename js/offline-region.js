@@ -377,6 +377,11 @@
     /* MapLibre (JS + CSS) and the glyph file: needed by the 3D map offline */
     async function prefetchSupportFiles() {
 
+        // charts should also work in the mountains
+        if (typeof cacheLazyFiles === "function") {
+            cacheLazyFiles([LAZY_SCRIPTS.plotly]);
+        }
+
         try {
             if (typeof loadMapLibre === "function") {
                 await loadMapLibre();

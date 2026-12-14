@@ -13,6 +13,6 @@ npx --yes esbuild /tmp/pakoob-all.js --minify --outfile=js/app.min.js
 cat css/fonts.css css/style.css css/toolbar.css css/responsive.css css/weather.css css/offline.css css/edit.css > /tmp/pakoob-all.css
 npx --yes esbuild /tmp/pakoob-all.css --minify --outfile=css/app.min.css
 
-echo "Now in index.html: replace the 17 <script defer src=\"js/...\"> lines with"
+echo "Now in index.html: replace the <script defer src=\"js/...\"> lines with"
 echo "  <script defer src=\"js/app.min.js\"></script>"
 echo "and the 7 css <link>s with css/app.min.css; update SHELL_FILES in sw.js and bump VERSION."

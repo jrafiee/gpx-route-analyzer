@@ -9,6 +9,12 @@ const ROUTE_COLORS = [
     "#00acc1", "#6d4c41", "#3949ab", "#f4511e", "#00897b"
 ];
 
+/* loaded on demand, not on first paint (same paths as LAZY_FILES in sw.js) */
+const LAZY_SCRIPTS = {
+    plotly: "vendor/plotly/plotly-basic-2.35.2.min.js",
+    editor: "js/route-edit.js"
+};
+
 let selectedFiles = [];
 let analysisResults = [];
 let draggedItem = null;
@@ -329,6 +335,10 @@ function setActiveSection(sectionId) {
     markActiveNav(".desktop-nav-item", sectionId);
     markActiveNav(".mobile-menu-item", sectionId);
     updateRouteMeta(sectionId);
+
+    if (sectionId === "edit" && typeof ensureRouteEditor === "function") {
+        ensureRouteEditor();
+    }
 
     // draw whatever was postponed while this section was hidden
     if (typeof flushPendingSectionWork === "function") {

@@ -531,6 +531,7 @@ function setSummitCenter(checked) {
 function redrawElevationChart() {
 
     if (
+        window.Plotly &&
         typeof analysisResults !== "undefined" &&
         analysisResults.length > 0
     ) {

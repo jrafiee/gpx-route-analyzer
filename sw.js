@@ -1,5 +1,5 @@
 /* Service Worker - Mountain Route Compare */
-const VERSION = "v36";
+const VERSION = "v37";
 const SHELL_CACHE = "mrc-shell-" + VERSION;
 const RUNTIME_CACHE = "mrc-runtime-" + VERSION;
 
@@ -18,6 +18,13 @@ let downloadUntil = 0;
 
 self.addEventListener("message", event => {
   const data = event.data;
+  if (data && data.type === "cache-lazy") {
+    event.waitUntil(caches.open(SHELL_CACHE).then(cache =>
+      Promise.allSettled(LAZY_FILES.filter(f => data.files.includes(f)).map(async f => {
+        if (!(await cache.match(f))) await cache.add(f);
+      }))
+    ));
+  }
   if (data && data.type === "offline-download") {
     downloadUntil = data.on ? Date.now() + 45000 : 0;
   }
@@ -29,17 +36,22 @@ const SHELL_FILES = [
   "js/app-state.js", "js/gpx-reader.js", "js/route-analysis.js", "js/charts.js",
   "js/ui.js", "js/route-selection.js", "js/speed.js", "js/sentinel2.js", "js/map-2d.js",
   "js/map-3d.js", "js/track-geometry.js", "js/user-location.js",
-  "js/weather.js", "js/map-3d-weather.js", "js/pmtiles.js", "js/offline-region.js", "js/route-edit.js", "js/app.js", "js/pwa.js",
+  "js/weather.js", "js/map-3d-weather.js", "js/pmtiles.js", "js/offline-region.js", "js/app.js", "js/pwa.js",
   "partials/calculations.html", "data/sample/index.json",
   "fonts/Vazirmatn-variable.woff2",
   "icons/icon-192.png", "icons/icon-512.png",
   "icons/icon-maskable-512.png", "icons/favicon.svg", "icons/favicon-32.png", "icons/apple-touch-icon.png",
   // own copies of the libraries (missing files are simply skipped)
-  "vendor/plotly/plotly-basic-2.35.2.min.js",
   "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css",
   "vendor/leaflet/images/layers.png", "vendor/leaflet/images/layers-2x.png",
   "vendor/maplibre/maplibre-gl.mjs", "vendor/maplibre/maplibre-gl.css"
   // images/header.jpg is cached on first use (it is not loaded on phones)
+];
+
+/* loaded on demand: not pre-cached for new visitors */
+const LAZY_FILES = [
+  "vendor/plotly/plotly-basic-2.35.2.min.js",
+  "js/route-edit.js"
 ];
 
 /* external libraries (fallback when vendor/ is empty): versioned URLs -> cache first */
@@ -51,14 +63,19 @@ const TILE_HOST_RE =
 
 /* pathnames of the shell files (used to pick the right cache) */
 const SHELL_PATHS = new Set(
-  SHELL_FILES.map(f => new URL(f, self.registration.scope).pathname)
+  [...SHELL_FILES, ...LAZY_FILES].map(f => new URL(f, self.registration.scope).pathname)
 );
 
 self.addEventListener("install", event => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then(cache =>
-      Promise.allSettled(SHELL_FILES.map(f => cache.add(f)))
-    ).then(() => self.skipWaiting())
+    caches.open(SHELL_CACHE).then(async cache => {
+      // keep lazy files the user already had, so an update does not break offline use
+      const used = [];
+      for (const f of LAZY_FILES) {
+        if (await caches.match(f)) used.push(f);
+      }
+      return Promise.allSettled([...SHELL_FILES, ...used].map(f => cache.add(f)));
+    }).then(() => self.skipWaiting())
   );
 });
 
