@@ -106,7 +106,6 @@ function calculateRouteSpeeds(points) {
 
     const rawSpeeds = new Array(count);
     const distances3D = new Array(count);
-    const elapsedList = new Array(count);
 
     const timeOf = point =>
         point && Number.isFinite(point.time) ? point.time : null;
@@ -131,7 +130,6 @@ function calculateRouteSpeeds(points) {
 
         rawSpeeds[i] = speed;
         distances3D[i] = d3;
-        elapsedList[i] = elapsed;
 
         previousTime = time;
     }
@@ -142,10 +140,8 @@ function calculateRouteSpeeds(points) {
 
     for (let i = 0; i < count; i++) {
         segments[i] = {
-            rawSpeed: rawSpeeds[i],
             speed: smoothed[i],
-            distance3D: distances3D[i],
-            elapsedSeconds: elapsedList[i]
+            distance3D: distances3D[i]
         };
     }
 

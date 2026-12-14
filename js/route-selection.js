@@ -43,9 +43,12 @@ async function handleGpxFiles(event) {
             continue;
         }
 
-        await addGpxFile(file);
+        await addGpxFile(file, { deferRedraw: true });
 
     }
+
+    // one redraw for the whole selection, not one per file
+    redrawAllCharts();
 
     event.target.value = "";
 
@@ -158,7 +161,7 @@ async function addGpxFile(file, options = {}) {
         saveRouteToStorage(file, title);
 
         // while saved routes are being restored one redraw at the end is enough
-        if (!isRestoringRoutes) {
+        if (!isRestoringRoutes && !options.deferRedraw) {
             redrawAllCharts();
         }
 

@@ -108,10 +108,11 @@ function drawAnalysisCharts() {
 }
 
 function drawMapsNow() {
-    drawRoutesOnMap(analysisResults);
-
-    if (currentMapMode === "3d" && map3d && typeof drawRoutesOn3DMap === "function") {
+    // only the visible map; showMapMode() redraws on every 2D / 3D switch
+    if (currentMapMode === "3d") {
         drawRoutesOn3DMap(analysisResults);
+    } else {
+        drawRoutesOnMap(analysisResults);
     }
 }
 

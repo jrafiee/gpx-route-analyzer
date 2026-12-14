@@ -567,7 +567,7 @@
             async function fetchOne(task) {
 
                 if (existing.has(task.key)) {
-                    return;
+                    return false;
                 }
 
                 // already seen on the map: copy, no network
@@ -576,7 +576,7 @@
                 if (hit) {
                     await offline.put(task.key, hit);
                     fresh++;
-                    return;
+                    return false;
                 }
 
                 for (let attempt = 0; attempt < 2; attempt++) {
@@ -591,12 +591,12 @@
                         if (response.ok) {
                             await offline.put(task.key, response);
                             fresh++;
-                            return;
+                            return true;
                         }
 
                         // no tile there (outside coverage): not an error
                         if (response.status === 404) {
-                            return;
+                            return true;
                         }
 
                         throw new Error("HTTP " + response.status);
@@ -626,8 +626,10 @@
                         return;
                     }
 
+                    let usedNetwork = true;
+
                     try {
-                        await fetchOne(tasks[i]);
+                        usedNetwork = await fetchOne(tasks[i]);
                     } catch (error) {
                         failed++;
                     }
@@ -638,7 +640,10 @@
                         setProgress(done, total, failed);
                     }
 
-                    await sleep(REQUEST_GAP_MS);
+                    // pause only after a real request (resume is much faster)
+                    if (usedNetwork) {
+                        await sleep(REQUEST_GAP_MS);
+                    }
                 }
             }
 

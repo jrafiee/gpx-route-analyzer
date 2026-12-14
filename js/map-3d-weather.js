@@ -2270,7 +2270,6 @@
         dom.loadbar = panel.querySelector("#wx3d-loadbar");
         dom.body = panel.querySelector("#wx3d-body");
         dom.modeButtons = Array.from(panel.querySelectorAll(".wx3d-mode"));
-        dom.modes = panel.querySelector("#wx3d-modes");
         dom.enable = toggle.querySelector("#wx3d-enable");
 
         dom.enable.addEventListener("change", () => {

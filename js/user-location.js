@@ -38,7 +38,6 @@
     let navOpen = false;
     let pocketOpen = false;
     let navMap = null;
-    let navMapObserver = null;
     let navUserMarker = null;
     let navAccuracy = null;
     let navRouteLine = null;
@@ -97,8 +96,6 @@
     }
 
     function setStatus(text) {
-        panelText("user-location-status", text || "");
-
         if (text && navOpen) {
             setNavStatus("wait", text, "");
         }
@@ -1574,7 +1571,7 @@
         if ("ResizeObserver" in window) {
             let sizeFrame = 0;
 
-            navMapObserver = new ResizeObserver(() => {
+            const navMapObserver = new ResizeObserver(() => {
                 cancelAnimationFrame(sizeFrame);
 
                 sizeFrame = requestAnimationFrame(() => {
@@ -1713,25 +1710,6 @@
         navUserMarker = null;
         navAccuracy = null;
         navOffLine = null;
-    }
-
-
-    function destroyNavMap() {
-        if (navMapObserver) {
-            navMapObserver.disconnect();
-            navMapObserver = null;
-        }
-
-        if (navMap) {
-            navMap.remove();
-        }
-
-        navMap = null;
-        navUserMarker = null;
-        navAccuracy = null;
-        navRouteLine = null;
-        navOffLine = null;
-        navTrackedName = null;
     }
 
 

@@ -208,13 +208,8 @@ function setMapDirection(mode) {
         return;
     }
 
-    if (map && typeof drawRoutesOnMap === "function") {
-        drawRoutesOnMap(analysisResults);
-    }
-
-    if (map3d && map3dInitialized && typeof drawRoutesOn3DMap === "function") {
-        drawRoutesOn3DMap(analysisResults);
-    }
+    // only the visible map is redrawn (switching 2D / 3D redraws the other)
+    requestMapRedraw();
 }
 
 
