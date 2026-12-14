@@ -208,7 +208,6 @@ body.dark-mode .map-location-group .map-view-button {
 /* =========================================================
    Navigation screen (full screen, dark navy / green / cyan)
 
-   - sun button: light theme (.nav-light)
    - A- / A+ : text scale 0.8 .. 1.6 (--nav-scale)
    - the info panel (.user-location-panel / .ulp-*) only exists
      inside this screen
@@ -216,17 +215,17 @@ body.dark-mode .map-location-group .map-view-button {
 
 .nav-screen {
     --s: var(--nav-scale, 1);
-    --nv-bg: #0a1020;
-    --nv-fg: #e9eef7;
-    --nv-muted: #8fa0bd;
-    --nv-card: #0e1628;
-    --nv-card2: #121c33;
-    --nv-line: #1c2a44;
-    --nv-track: #172036;
-    --nv-btn-line: #26365a;
+    --nv-bg: #0f1112;
+    --nv-fg: #e5e5e5;
+    --nv-muted: #a3acb9;
+    --nv-card: #181a1b;
+    --nv-card2: #202324;
+    --nv-line: #2a2d30;
+    --nv-track: #26292b;
+    --nv-btn-line: #3a3d3f;
     --nv-warn: #f5b041;
-    --nv-accent: #36d9ff;
-    --nv-green: #19d38a;
+    --nv-accent: #2fd9ae;
+    --nv-green: #3ee0b9;
     --nv-bar: linear-gradient(90deg, #0fc4a3 0%, #a6e22e 100%);
     --nv-num: min(calc(50px * var(--s)), 20vw);
 
@@ -239,20 +238,6 @@ body.dark-mode .map-location-group .map-view-button {
     background: var(--nv-bg);
     color: var(--nv-fg);
     font-weight: 600;
-}
-
-.nav-screen.nav-light {
-    --nv-bg: #eef3fa;
-    --nv-fg: #0d1b2e;
-    --nv-muted: #51627d;
-    --nv-card: #ffffff;
-    --nv-card2: #f3f7fc;
-    --nv-line: #cdd8e8;
-    --nv-track: #dbe4f1;
-    --nv-btn-line: #b9c7dc;
-    --nv-warn: #b45f06;
-    --nv-accent: #0a7fb3;
-    --nv-green: #0a8a58;
 }
 
 .nav-screen[hidden],
@@ -294,14 +279,10 @@ body.dark-mode .map-location-group .map-view-button {
 .nav-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
 .nav-pocket-btn { border-color: #7c5cd6; color: #c4b0ff; }
-.nav-light .nav-pocket-btn { color: #5b3fb8; }
 
 .nav-start { border-color: #14925f; color: #1fd18d; }
-.nav-light .nav-start { color: #0a7a4d; }
 .nav-start.active { border-color: #c0495a; color: #ff9aa8; }
-.nav-light .nav-start.active { background: #fff0f2; color: #b3202f; }
 
-.nav-sun.active { background: #f5b041; border-color: #f5b041; color: #1a1200; }
 
 /* ---------- status card ---------- */
 
@@ -326,20 +307,14 @@ body.dark-mode .map-location-group .map-view-button {
 .nav-status-arrow { font-size: calc(84px * var(--s)); font-weight: 900; line-height: 1; }
 
 .nav-status.nav-ok {
-    background: linear-gradient(135deg, #0c3d31 0%, #0a2433 100%);
+    background: linear-gradient(135deg, #0c3d31 0%, #151f1e 100%);
     border-color: #14925f;
     color: #1fd18d;
 }
 
 .nav-status.nav-ok .nav-status-sub { color: #b3c2d6; }
 
-.nav-light .nav-status.nav-ok {
-    background: linear-gradient(135deg, #e3f8ee 0%, #e6f2fb 100%);
-    border-color: #2fa876;
-    color: #0a7a4d;
-}
 
-.nav-light .nav-status.nav-ok .nav-status-sub { color: #3b5068; }
 
 .nav-status.nav-off {
     background: #3a2406;
@@ -350,16 +325,10 @@ body.dark-mode .map-location-group .map-view-button {
 
 .nav-status.nav-off .nav-status-sub { color: #ffd9a0; }
 
-.nav-light .nav-status.nav-off { border-color: #e08600; animation-name: nav-blink-light; }
 
 @keyframes nav-blink {
     0%   { background: #3a2406; color: #ffc25a; }
-    50%  { background: #0e1628; color: #f59e0b; }
-}
-
-@keyframes nav-blink-light {
-    0%   { background: #fff1d6; color: #9a4f00; }
-    50%  { background: #ffffff; color: #e08600; }
+    50%  { background: #181a1b; color: #f59e0b; }
 }
 
 .nav-status.nav-wait { color: var(--nv-fg); }
@@ -370,18 +339,18 @@ body.dark-mode .map-location-group .map-view-button {
     display: inline-block;
     margin-bottom: calc(8px * var(--s));
     padding: calc(4px * var(--s)) calc(16px * var(--s));
-    border: 1px solid #26365a;
+    border: 1px solid #3a3d3f;
     border-radius: 999px;
-    background: #121c33;
-    color: #e9eef7;
+    background: #202324;
+    color: #e5e5e5;
     font-size: calc(22px * var(--s));
     font-weight: 700;
     line-height: 1.3;
 }
 
-.nav-dir-badge.nav-dir-out  { background: #0b3f66; border-color: #1b78b5; }
+.nav-dir-badge.nav-dir-out  { background: #0e3350; border-color: #1b78b5; }
 .nav-dir-badge.nav-dir-back { background: #3d2368; border-color: #7c5cd6; }
-.nav-dir-badge.nav-dir-unk  { background: #1a2438; color: var(--nv-muted); font-size: calc(16px * var(--s)); }
+.nav-dir-badge.nav-dir-unk  { background: #26292b; color: var(--nv-muted); font-size: calc(16px * var(--s)); }
 
 .nav-dir-badge[hidden],
 .nav-status-arrow[hidden] { display: none !important; }
@@ -405,8 +374,8 @@ body.dark-mode .map-location-group .map-view-button {
     cursor: pointer;
 }
 
-.nav-dir-opt.active { background: #26365a; border-color: var(--nv-accent); color: #fff; }
-.nav-dir-opt[data-mode="out"].active  { background: #0b3f66; border-color: #1b78b5; }
+.nav-dir-opt.active { background: #3a3d3f; border-color: var(--nv-accent); color: #fff; }
+.nav-dir-opt[data-mode="out"].active  { background: #0e3350; border-color: #1b78b5; }
 .nav-dir-opt[data-mode="back"].active { background: #3d2368; border-color: #7c5cd6; }
 
 /* ---------- body ---------- */
@@ -570,7 +539,6 @@ body.dark-mode .map-location-group .map-view-button {
 }
 
 .nav-sens-btn.active { background: #0c3d31; border-color: #14925f; color: #1fd18d; }
-.nav-light .nav-sens-btn.active { background: #e3f8ee; color: #0a7a4d; }
 
 /* ---------- pocket mode: pure black (OLED friendly) ---------- */
 
@@ -674,7 +642,6 @@ body.dark-mode .map-location-group .map-view-button {
    ========================================================= */
 
 .nav-sms-btn { border-color: #c0495a; color: #ff9aa8; }
-.nav-light .nav-sms-btn { color: #b3202f; }
 
 .nav-sms {
     padding: 12px;
@@ -724,8 +691,6 @@ body.dark-mode .map-location-group .map-view-button {
 .nav-toast[hidden] { display: none; }
 .nav-toast.warn { background: #3a2406; border-color: #f59e0b; color: #ffc25a; }
 .nav-toast.ok { background: #0c3d31; border-color: #14925f; color: #1fd18d; }
-.nav-light .nav-toast.warn { background: #fff1d6; color: #9a4f00; }
-.nav-light .nav-toast.ok { background: #e3f8ee; color: #0a7a4d; }
 
 
 /* =========================================================

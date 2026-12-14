@@ -67,8 +67,6 @@
         return index >= 0 ? index : 1;
     })();
 
-    let navLight = readNavPref("nav-theme") === "light";
-
     let navThreshold = (function () {
         const value = Number(readNavPref("nav-threshold"));
         return NAV_THRESHOLDS.includes(value) ? value : 25;
@@ -650,11 +648,9 @@
         }
 
         screen.style.setProperty("--nav-scale", String(NAV_FONT_STEPS[navFontStep]));
-        screen.classList.toggle("nav-light", navLight);
 
         const minus = document.getElementById("nav-font-minus");
         const plus = document.getElementById("nav-font-plus");
-        const sun = document.getElementById("nav-sun-btn");
 
         if (minus) {
             minus.disabled = navFontStep <= 0;
@@ -664,11 +660,6 @@
             plus.disabled = navFontStep >= NAV_FONT_STEPS.length - 1;
         }
 
-        if (sun) {
-            sun.classList.toggle("active", navLight);
-            sun.setAttribute("aria-pressed", navLight ? "true" : "false");
-            sun.textContent = navLight ? "🌙 شب" : "☀️ آفتاب";
-        }
     }
 
 
@@ -713,15 +704,6 @@
     }
 
 
-    function toggleNavLight() {
-        navLight = !navLight;
-
-        writeNavPref("nav-theme", navLight ? "light" : "dark");
-
-        applyNavAppearance();
-    }
-
-
     function createNavScreen() {
         const slot = document.getElementById("nav-screen-slot");
 
@@ -743,8 +725,6 @@
                             title="کوچک‌تر کردن نوشته" aria-label="کوچک‌تر کردن نوشته">A−</button>
                     <button id="nav-font-plus" type="button" class="nav-btn"
                             title="بزرگ‌تر کردن نوشته" aria-label="بزرگ‌تر کردن نوشته">A+</button>
-                    <button id="nav-sun-btn" type="button" class="nav-btn nav-sun"
-                            aria-pressed="false">☀️ آفتاب</button>
                 </div>
                 <div class="nav-actions">
                     <button id="nav-routes-btn" type="button"
@@ -833,7 +813,6 @@
         });
         on("nav-font-minus", () => changeNavFont(-1));
         on("nav-font-plus", () => changeNavFont(1));
-        on("nav-sun-btn", toggleNavLight);
         on("nav-sms-btn", sendLocationSms);
         on("nav-sms-add", addContactFromInputs);
         on("nav-sms-pick", pickContacts);
