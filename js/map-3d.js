@@ -134,6 +134,10 @@ function applySentinel3D(on) {
     document.querySelectorAll(".map3d-s2-input").forEach(input => {
         input.checked = sentinel3DOn;
     });
+
+    if (typeof sentinel2BadgeVisible === "function") {
+        sentinel2BadgeVisible("3d", sentinel3DOn, document.getElementById("map-3d"));
+    }
 }
 
 let currentBase3D = (function () {
@@ -196,7 +200,7 @@ function createBaseLayerControl() {
             /* same look as the Leaflet layers control of the 2D map:
                base layers = radio buttons, overlays = check boxes */
 
-            function addRow(type, name, label, checked, className, onChange) {
+            function addRow(type, name, label, checked, className, onChange, title) {
                 const row = document.createElement("label");
                 const input = document.createElement("input");
                 const text = document.createElement("span");
@@ -212,6 +216,10 @@ function createBaseLayerControl() {
                 input.addEventListener("change", () => onChange(input));
 
                 text.textContent = label;
+
+                if (title) {
+                    row.title = title;
+                }
 
                 row.appendChild(input);
                 row.appendChild(text);
@@ -252,10 +260,11 @@ function createBaseLayerControl() {
             addRow(
                 "checkbox",
                 "",
-                "مسیر در ارتفاع GPX",
+                "ارتفاع اصلی مسیر",
                 gpxElevationOn,
                 "map3d-gpx-input",
-                input => applyGpxElevationMode(input.checked)
+                input => applyGpxElevationMode(input.checked),
+                "مسیر با ارتفاعِ ثبت‌شده در فایل GPX نمایش داده شود (خاموش: مسیر روی سطح زمین)"
             );
 
             this._container = container;

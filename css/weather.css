@@ -1246,3 +1246,69 @@ body .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: v
     .weather-bulletin-link { gap: 4px; padding: 5px 8px; font-size: 11px; }
     .weather-bulletin-link .ico { width: 13px; height: 13px; }
 }
+
+
+/* =========================================================
+   Map layer boxes: semi-transparent but still readable
+   (2D = Leaflet layers control, 3D = .map3d-base-ctrl)
+   ========================================================= */
+
+body .leaflet-control-layers,
+body .map3d-base-ctrl {
+    background: color-mix(in srgb, var(--card-bg) 68%, transparent);
+    -webkit-backdrop-filter: blur(6px) saturate(140%);
+    backdrop-filter: blur(6px) saturate(140%);
+    color: var(--text-primary);
+    border: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, .35);
+}
+
+body .leaflet-control-layers label,
+body .map3d-base-ctrl label {
+    font-weight: 500;
+    text-shadow: 0 0 3px var(--card-bg), 0 0 6px var(--card-bg);
+}
+
+/* =========================================================
+   "Latest satellite image" date badge (js/sentinel2.js)
+   ========================================================= */
+
+.s2-date-badge {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    z-index: 900;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: calc(100% - 200px);
+    padding: 3px 11px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(8, 22, 32, .5);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    color: #fff;
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .6);
+    direction: rtl;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+.s2-date-badge[hidden] { display: none; }
+
+@media (max-width: 900px) {
+    .s2-date-badge {
+        bottom: 6px;
+        max-width: calc(100% - 190px);
+        padding: 1px 8px;
+        background: rgba(8, 22, 32, .38);
+        font-size: 10.5px;
+    }
+
+    .s2-date-badge .s2b-label { display: none; }
+}

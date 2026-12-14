@@ -33,6 +33,7 @@ const SENTINEL2 = {
     minZoom: 9,                     // no requests for very large areas
     radiusKm: 3,                    // only tiles this close to a route (0 = no limit)
     host: "https://sh.dataspace.copernicus.eu/ogc/wms/",
+    catalogUrl: "https://stac.dataspace.copernicus.eu/v1/search",   // only to read the image date
     attribution: "Contains modified Copernicus Sentinel data &copy; ESA / Sentinel Hub (CDSE)"
 };
 
@@ -66,7 +67,7 @@ function adj(a, tx, ty, maxC) {
 const sRGB = (c) => c <= 0.0031308 ? (12.92 * c) : (1.055 * Math.pow(c, 0.41666666666) - 0.055);
 `;
 
-const SENTINEL2_LABEL = "سنتینل ۲";
+const SENTINEL2_LABEL = "آخرین تصویر ماهواره";
 
 function isSentinel2Enabled() {
     return typeof SENTINEL2.instanceId === "string" && SENTINEL2.instanceId.trim() !== "";
@@ -229,6 +230,16 @@ function createSentinel2LeafletLayer() {
 
     s2LeafletLayers.push(layer);
 
+    // date / time badge while the layer is switched on
+    let badgeHost = null;
+
+    layer.on("add", () => {
+        badgeHost = layer._map ? layer._map.getContainer() : null;
+        sentinel2BadgeVisible("2d", true, badgeHost);
+    });
+
+    layer.on("remove", () => sentinel2BadgeVisible("2d", false, badgeHost));
+
     return layer;
 }
 
@@ -339,6 +350,196 @@ function sentinel2Attach3D(mapObj) {
 }
 
 
+
+/* =========================================================
+   Date / time of the latest image (small badge on the maps)
+
+   The WMS answers only with pixels, so the date comes from the public
+   Copernicus STAC catalogue: the newest Sentinel-2 L2A scene (cloud
+   cover <= maxCloud, last SENTINEL2.days days) that covers the centre
+   of the loaded routes. The WMS mosaic ("mostRecent") can use other
+   scenes at the edges, so the badge describes the route area.
+   If the lookup fails the badge is simply not shown.
+   ========================================================= */
+
+const s2Info = { key: "", state: "idle", iso: "", cloud: null, gen: 0 };
+const s2Visible = { "2d": false, "3d": false };
+const s2Badges = {};
+
+function sentinel2Center() {
+    const samples = sentinel2Samples();
+
+    if (samples.length === 0) {
+        return null;
+    }
+
+    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+
+    samples.forEach(([lat, lon]) => {
+        if (lat < minLat) { minLat = lat; }
+        if (lat > maxLat) { maxLat = lat; }
+        if (lon < minLon) { minLon = lon; }
+        if (lon > maxLon) { maxLon = lon; }
+    });
+
+    return [(minLat + maxLat) / 2, (minLon + maxLon) / 2];
+}
+
+async function sentinel2FetchLatest(lat, lon) {
+    const to = new Date();
+    const from = new Date(to.getTime() - SENTINEL2.days * 86400000);
+    const iso = d => d.toISOString().slice(0, 19) + "Z";
+    const e = 0.001;
+
+    const query = new URLSearchParams({
+        collections: "sentinel-2-l2a",
+        bbox: [lon - e, lat - e, lon + e, lat + e].join(","),
+        datetime: iso(from) + "/" + iso(to),
+        limit: "40",
+        sortby: "-datetime"
+    });
+
+    const response = await fetch(SENTINEL2.catalogUrl + "?" + query.toString(), {
+        mode: "cors",
+        credentials: "omit",
+        headers: { Accept: "application/geo+json, application/json" }
+    });
+
+    if (!response.ok) {
+        throw new Error("Sentinel-2 catalogue HTTP " + response.status);
+    }
+
+    const data = await response.json();
+
+    const items = (data.features || [])
+        .map(f => f.properties || {})
+        .filter(p => p.datetime && !(Number(p["eo:cloud_cover"]) > SENTINEL2.maxCloud))
+        .sort((a, b) => Date.parse(b.datetime) - Date.parse(a.datetime));
+
+    return items[0] || null;
+}
+
+function sentinel2FormatMoment(iso) {
+    const d = new Date(iso);
+
+    if (Number.isNaN(d.getTime())) {
+        return null;
+    }
+
+    return {
+        date: new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+            day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Tehran"
+        }).format(d),
+        time: new Intl.DateTimeFormat("fa-IR", {
+            hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Tehran"
+        }).format(d)
+    };
+}
+
+function sentinel2RenderBadges() {
+    const moment = s2Info.state === "ok" ? sentinel2FormatMoment(s2Info.iso) : null;
+
+    Object.keys(s2Badges).forEach(kind => {
+        const badge = s2Badges[kind];
+
+        if (!badge) {
+            return;
+        }
+
+        const show = !!moment && s2Visible[kind];
+
+        badge.hidden = !show;
+
+        if (!show) {
+            return;
+        }
+
+        badge.innerHTML =
+            '<span aria-hidden="true">🛰️</span>' +
+            '<span class="s2b-label">آخرین تصویر:</span>' +
+            "<bdi>" + moment.date + " · " + moment.time + "</bdi>";
+
+        badge.title =
+            "زمان برداشت آخرین تصویر ماهواره‌ای (سنتینل ۲) به وقت تهران" +
+            (Number.isFinite(s2Info.cloud)
+                ? " · ابرناکی حدود " + Math.round(s2Info.cloud).toLocaleString("fa-IR") + "٪"
+                : "") +
+            "\nتاریخ مربوط به مرکز محدودهٔ مسیر است؛ نقاط دیگر نقشه ممکن است تاریخ متفاوتی داشته باشند.";
+    });
+}
+
+async function sentinel2EnsureInfo() {
+    const center = sentinel2Center();
+
+    if (!center) {
+        s2Info.key = "";
+        s2Info.state = "none";
+        s2Info.gen++;
+        sentinel2RenderBadges();
+        return;
+    }
+
+    const key = center[0].toFixed(2) + "," + center[1].toFixed(2);
+
+    if (s2Info.key === key && s2Info.state !== "error") {
+        return;
+    }
+
+    s2Info.key = key;
+    s2Info.state = "loading";
+
+    const gen = ++s2Info.gen;
+
+    try {
+        const item = await sentinel2FetchLatest(center[0], center[1]);
+
+        if (gen !== s2Info.gen) {
+            return;
+        }
+
+        if (item) {
+            s2Info.state = "ok";
+            s2Info.iso = item.datetime;
+            s2Info.cloud = Number(item["eo:cloud_cover"]);
+        } else {
+            s2Info.state = "none";
+        }
+    } catch (error) {
+        if (gen !== s2Info.gen) {
+            return;
+        }
+
+        console.warn("Sentinel-2 date lookup failed:", error);
+        s2Info.state = "error";
+    }
+
+    sentinel2RenderBadges();
+}
+
+/* kind: "2d" | "3d"; container: the map element the badge lives in */
+function sentinel2BadgeVisible(kind, on, container) {
+    s2Visible[kind] = !!on;
+
+    if (on && container) {
+        let badge = s2Badges[kind];
+
+        if (!badge || badge.parentNode !== container) {
+            badge = document.createElement("div");
+            badge.className = "s2-date-badge";
+            badge.setAttribute("role", "status");
+            badge.hidden = true;
+            container.appendChild(badge);
+            s2Badges[kind] = badge;
+        }
+    }
+
+    if (on) {
+        sentinel2EnsureInfo();
+    }
+
+    sentinel2RenderBadges();
+}
+
 /* =========================================================
    Routes changed -> new corridor, visible tiles reloaded
    ========================================================= */
@@ -360,6 +561,11 @@ function sentinel2RoutesChanged() {
         if (source && typeof source.setTiles === "function") {
             source.setTiles(sentinel2TilesTemplate());
         }
+    }
+
+    // the date belongs to the area of the routes
+    if (s2Visible["2d"] || s2Visible["3d"]) {
+        sentinel2EnsureInfo();
     }
 }
 
