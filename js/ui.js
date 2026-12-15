@@ -201,10 +201,13 @@ function redrawAllCharts() {
     updateRouteWorkspaceBadges();
     handleDesktopSectionSwitch();
 
-    const emptyState = document.getElementById("analysis-empty-state");
-    if (emptyState) {
-        emptyState.hidden = analysisResults.length > 0;
-    }
+    // "no route selected" cards of the analysis, map and weather sections
+    ["analysis-empty-state", "map-empty-state", "weather-empty-state"].forEach(id => {
+        const emptyState = document.getElementById(id);
+        if (emptyState) {
+            emptyState.hidden = analysisResults.length > 0;
+        }
+    });
 
     if (analysisResults.length === 0) {
         chartsNeedRedraw = false;

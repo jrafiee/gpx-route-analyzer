@@ -749,3 +749,19 @@ body.dark-mode .map-location-group .map-view-button {
 .nav-map { min-width: 0; }
 
 .nav-map-col { width: 100%; }
+
+
+/* =========================================================
+   Navigation on a narrow desktop window (901px - 1200px):
+   the sidebar already takes 320px, so the info column and the map
+   cannot sit side by side. One column: info first, then a full-width map.
+   ========================================================= */
+
+@media (min-width: 901px) and (max-width: 1200px) {
+
+    .nav-body { grid-template-columns: minmax(0, 1fr); }
+
+    .nav-map { height: max(380px, 60vh); }
+
+    .ulp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

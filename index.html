@@ -430,7 +430,7 @@
                     <span class="guide-feature-icon"><svg class="ico" aria-hidden="true"><use href="#i-map"/></svg></span>
                     <div class="guide-feature-text">
                         <h4>آخرین تصویر ماهواره</h4>
-                        <p>منظور از «آخرین تصویر ماهواره»، داده‌های دریافتی از ماهوارهٔ سنتینل ۲ (Sentinel-2) است: تازه‌ترین تصویر کم‌ابر ۶۰ روز اخیر در اطراف مسیر، برای دیدن وضعیت برف و زمین. تاریخ و ساعت برداشت (به وقت تهران) روی نقشه نوشته می‌شود؛ این زمان مربوط به مرکز محدودهٔ مسیر است و بسته به زمان عبور ماهواره و ابرناکی ممکن است چند روز قدیمی باشد.</p>
+                        <p>تازه‌ترین تصویر کم‌ابر سنتینل ۲ (۶۰ روز اخیر) در اطراف مسیر، برای دیدن وضعیت برف و زمین. تاریخ و ساعت برداشت (به وقت تهران) روی نقشه نوشته می‌شود و ممکن است چند روز قدیمی باشد.</p>
                     </div>
                 </div>
                 <div class="guide-feature-card">
@@ -625,6 +625,18 @@
                 </div>
             </div>
 
+            <div id="map-empty-state" class="empty-state-card" hidden>
+                <div class="empty-state-icon"><svg class="ico" aria-hidden="true"><use href="#i-map"/></svg></div>
+                <h3 class="empty-state-title">هنوز مسیری انتخاب نشده است</h3>
+                <p class="empty-state-desc">
+                    برای مشاهده مسیرها روی نقشه، حداقل یک مسیر پیش‌فرض را تیک بزنید یا فایل GPX/KML خود را بارگذاری کنید.
+                </p>
+                <button type="button" class="primary-cta-btn workspace-trigger">
+                    <svg class="ico" aria-hidden="true"><use href="#i-route"/></svg>
+                    <span>انتخاب مسیرها</span>
+                </button>
+            </div>
+
             <div class="map-card-wrapper" id="map-container">
                 <div class="map-title-row">
                     <div class="map-toolbar">
@@ -705,6 +717,18 @@
                         <span>بولتن کوهستان</span>
                     </a>
                 <p class="section-subtitle">پیش‌بینی نقطه‌ای ۷ روزه و ساعتی در بالاترین ارتفاع هر مسیر</p>
+            </div>
+
+            <div id="weather-empty-state" class="empty-state-card" hidden>
+                <div class="empty-state-icon"><svg class="ico" aria-hidden="true"><use href="#i-cloud-sun"/></svg></div>
+                <h3 class="empty-state-title">هنوز مسیری انتخاب نشده است</h3>
+                <p class="empty-state-desc">
+                    برای مشاهده پیش‌بینی هوای قله، حداقل یک مسیر پیش‌فرض را تیک بزنید یا فایل GPX/KML خود را بارگذاری کنید.
+                </p>
+                <button type="button" class="primary-cta-btn workspace-trigger">
+                    <svg class="ico" aria-hidden="true"><use href="#i-route"/></svg>
+                    <span>انتخاب مسیرها</span>
+                </button>
             </div>
 
             <div id="weather-container" class="weather-container">
