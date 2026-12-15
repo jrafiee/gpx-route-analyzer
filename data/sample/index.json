@@ -174,7 +174,28 @@
       "name": "کرکس",
       "file": "data/sample/کرکس.gpx",
       "label": "کرکس (نطنز - ۳۸۹۵م)"
+    },
+	 {
+      "name": "دوروچمن",
+      "file": "data/sample/دوروچمن اردستان.gpx",
+      "label": "دوروچمن اردستان"
+    },
+	 {
+      "name": "دولو",
+      "file": "data/sample/دولو لنجان.gpx",
+      "label": "دولو لنجان"
+    },
+	 {
+      "name": "اورمیده",
+      "file": "data/sample/اورمیده خمینی شهر.gpx",
+      "label": "اورمیده خمینی شهر"
+    },
+	{
+      "name": "صلا",
+      "file": "data/sample/صلا خمینی شهر.gpx",
+      "label": "صلا خمینی شهر"
     }
+
   ],
   "quick": [
     {
@@ -207,5 +228,6 @@
       "label": "صفه",
       "elevation": 2240
     }
+	
   ]
 }
