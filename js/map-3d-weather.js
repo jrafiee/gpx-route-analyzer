@@ -295,6 +295,7 @@
         hourIndex: 0,
         userMoved: false,
         opacity: 0.6,
+        arrows: true,           // فلش‌های جهت باد (فقط در لایهٔ باد)
         gen: 0,
         loading: false,
         ranges: {},             // بازهٔ رنگ پویا برای هر لایه
@@ -632,12 +633,13 @@
 
         const { lats, lons } = gridCoordinates(area, needed);
 
-        const hourly = ["temperature_2m", "wind_speed_10m", "apparent_temperature", "precipitation", "cape"];
+        const hourly = ["temperature_2m", "wind_speed_10m", "wind_direction_10m", "apparent_temperature", "precipitation", "cape"];
 
         PRESSURE_LEVELS.forEach(level => {
             hourly.push(
                 `temperature_${level}hPa`,
                 `wind_speed_${level}hPa`,
+                `wind_direction_${level}hPa`,
                 `geopotential_height_${level}hPa`
             );
         });
@@ -662,6 +664,15 @@
      * Levels below the (model) ground are dropped.
      */
 
+    /* باد از جهت d می‌وزد؛ مؤلفهٔ شرقی (u) و شمالی (v) برای درون‌یابی */
+    function windU(speed, dir) {
+        return isNum(dir) ? -speed * Math.sin(dir * Math.PI / 180) : NaN;
+    }
+
+    function windV(speed, dir) {
+        return isNum(dir) ? -speed * Math.cos(dir * Math.PI / 180) : NaN;
+    }
+
     function buildProfile(surface, hourly, k) {
 
         const entries = [];
@@ -669,8 +680,10 @@
         const t2 = hourly.temperature_2m ? hourly.temperature_2m[k] : null;
         const w10 = hourly.wind_speed_10m ? hourly.wind_speed_10m[k] : null;
 
+        const d10 = hourly.wind_direction_10m ? hourly.wind_direction_10m[k] : null;
+
         if (isNum(t2) && isNum(w10)) {
-            entries.push([surface, t2, w10]);
+            entries.push([surface, t2, w10, windU(w10, d10), windV(w10, d10)]);
         }
 
         PRESSURE_LEVELS.forEach(level => {
@@ -687,8 +700,11 @@
             const t = tt[k];
             const w = ww[k];
 
+            const dd = hourly[`wind_direction_${level}hPa`];
+            const d = dd ? dd[k] : null;
+
             if (isNum(z) && isNum(t) && isNum(w) && z > surface + 40) {
-                entries.push([z, t, w]);
+                entries.push([z, t, w, windU(w, d), windV(w, d)]);
             }
 
         });
@@ -699,7 +715,7 @@
 
         entries.sort((a, b) => a[0] - b[0]);
 
-        const profile = { z: [], t: [], w: [] };
+        const profile = { z: [], t: [], w: [], u: [], v: [] };
 
         entries.forEach(entry => {
 
@@ -712,6 +728,8 @@
             profile.z.push(entry[0]);
             profile.t.push(entry[1]);
             profile.w.push(entry[2]);
+            profile.u.push(entry[3]);
+            profile.v.push(entry[4]);
 
         });
 
@@ -1193,19 +1211,23 @@
     function evalProfileBase(profile, z, kind) {
 
         const zs = profile.z;
-        const values = kind === "wind" ? profile.w : profile.t;
+        const isTemp = kind === "temperature";
+        const values = kind === "wind" ? profile.w
+            : kind === "u" ? profile.u
+            : kind === "v" ? profile.v
+            : profile.t;
         const n = zs.length;
 
         if (z <= zs[0]) {
-            return kind === "wind"
-                ? values[0]
-                : values[0] + LAPSE_RATE * (zs[0] - z);
+            return isTemp
+                ? values[0] + LAPSE_RATE * (zs[0] - z)
+                : values[0];
         }
 
         if (z >= zs[n - 1]) {
-            return kind === "wind"
-                ? values[n - 1]
-                : values[n - 1] - LAPSE_RATE * (z - zs[n - 1]);
+            return isTemp
+                ? values[n - 1] - LAPSE_RATE * (z - zs[n - 1])
+                : values[n - 1];
         }
 
         let i = 1;
@@ -1430,6 +1452,8 @@
 
         pushImage(canvas.toDataURL("image/png"));
 
+        scheduleArrows();
+
     }
 
     function scheduleRender() {
@@ -1497,6 +1521,8 @@
     }
 
     function removeOverlay() {
+
+        clearArrows();
 
         if (!isMapReady()) {
             return;
@@ -1732,6 +1758,10 @@
 
         // با خاموش بودن، کل بدنه (اسلایدر زمان، کدری، راهنما) پنهان است
         dom.body.hidden = mode === "off";
+
+        if (dom.arrowsBtn) {
+            dom.arrowsBtn.hidden = mode !== "wind";
+        }
         setOverlayVisible(mode !== "off");
         dom.panel.classList.toggle("is-on", mode !== "off");
 
@@ -1790,6 +1820,229 @@
        Click on the map: value at that point
        ===================================================== */
 
+    /* =====================================================
+       Wind arrows (vector display)
+
+       یک canvas دوبعدی ساده روی نقشه (بدون WebGL، بدون کتابخانهٔ اضافه).
+       فقط ~۱۵۰ تا ۳۰۰ فلش روی شبکهٔ صفحه رسم می‌شود و داده همان داده‌ای
+       است که لایهٔ رنگی استفاده می‌کند (درون‌یابی u/v در ارتفاع زمین).
+       ===================================================== */
+
+    function windAt(lng, lat) {
+
+        const area = state.area;
+        const elev = state.elev;
+
+        if (!state.data || !area || !elev || !Number.isFinite(lng) || !Number.isFinite(lat)) {
+            return null;
+        }
+
+        const i = Math.floor((lng - area.west) / (area.east - area.west) * elev.W);
+        const j = Math.floor((mercY(lat) - elev.yN) / (elev.yS - elev.yN) * elev.H);
+
+        if (!(i >= 0 && j >= 0 && i < elev.W && j < elev.H)) {
+            return null;
+        }
+
+        const idx = j * elev.W + i;
+
+        if (elev.mask && !elev.mask[idx]) {
+            return null;
+        }
+
+        const z = elev.values[idx];
+        const profiles = state.data.profiles[state.hourIndex];
+
+        if (!Number.isFinite(z) || !profiles) {
+            return null;
+        }
+
+        const u = interpField(profiles, elev.gx[i], elev.gy[j], z, "u");
+        const v = interpField(profiles, elev.gx[i], elev.gy[j], z, "v");
+
+        if (!Number.isFinite(u) || !Number.isFinite(v)) {
+            return null;
+        }
+
+        return { u, v, speed: Math.hypot(u, v) };
+
+    }
+
+    function arrowsActive() {
+        return (
+            state.variable === "wind" &&
+            state.arrows &&
+            state.data &&
+            state.elev &&
+            state.area &&
+            isMapReady()
+        );
+    }
+
+    function ensureArrowCanvas() {
+
+        const host = document.getElementById("map-3d");
+
+        if (!host) {
+            return null;
+        }
+
+        if (!dom.arrowCanvas) {
+
+            const cv = document.createElement("canvas");
+
+            cv.className = "wx3d-arrows";
+            cv.setAttribute("aria-hidden", "true");
+            cv.style.cssText =
+                "position:absolute;top:0;left:0;width:100%;height:100%;" +
+                "pointer-events:none;z-index:1;";
+
+            dom.arrowCanvas = cv;
+
+        }
+
+        if (dom.arrowCanvas.parentNode !== host) {
+            host.appendChild(dom.arrowCanvas);
+        }
+
+        return dom.arrowCanvas;
+
+    }
+
+    function clearArrows() {
+
+        const cv = dom.arrowCanvas;
+
+        if (cv && cv.width > 0) {
+            cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+        }
+
+    }
+
+    function drawArrows() {
+
+        if (!arrowsActive()) {
+            clearArrows();
+            return;
+        }
+
+        const cv = ensureArrowCanvas();
+
+        if (!cv) {
+            return;
+        }
+
+        const host = cv.parentNode;
+        const w = host.clientWidth;
+        const h = host.clientHeight;
+
+        if (w === 0 || h === 0) {
+            return;
+        }
+
+        const dpr = window.devicePixelRatio || 1;
+
+        if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+            cv.width = Math.round(w * dpr);
+            cv.height = Math.round(h * dpr);
+        }
+
+        const ctx = cv.getContext("2d");
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        const gap = w <= 700 ? 38 : 48;
+        const DELTA = 0.0015;                       // درجه؛ فقط برای گرفتن جهت روی صفحه
+
+        for (let y = gap / 2; y < h; y += gap) {
+            for (let x = gap / 2; x < w; x += gap) {
+
+                const ll = map3d.unproject([x, y]);
+
+                const wind = windAt(ll.lng, ll.lat);
+
+                if (!wind || wind.speed < 1) {
+                    continue;
+                }
+
+                // جهت واقعی روی صفحه (با چرخش و شیب نقشه)
+                const cosLat = Math.max(Math.cos(ll.lat * Math.PI / 180), 0.01);
+
+                const p0 = map3d.project(ll);
+                const p1 = map3d.project([
+                    ll.lng + wind.u / wind.speed * DELTA / cosLat,
+                    ll.lat + wind.v / wind.speed * DELTA
+                ]);
+
+                const dx = p1.x - p0.x;
+                const dy = p1.y - p0.y;
+                const n = Math.hypot(dx, dy);
+
+                if (!(n > 1e-6)) {
+                    continue;
+                }
+
+                const ux = dx / n;
+                const uy = dy / n;
+
+                const len = 14 + Math.min(wind.speed, 80) * 0.35;
+                const head = Math.min(9, len * 0.45);
+
+                const tx = x - ux * len / 2;
+                const ty = y - uy * len / 2;
+                const hx = x + ux * len / 2;
+                const hy = y + uy * len / 2;
+
+                const ang = Math.atan2(uy, ux);
+
+                ctx.beginPath();
+                ctx.moveTo(tx, ty);
+                ctx.lineTo(hx, hy);
+                ctx.moveTo(hx - head * Math.cos(ang - 0.5), hy - head * Math.sin(ang - 0.5));
+                ctx.lineTo(hx, hy);
+                ctx.lineTo(hx - head * Math.cos(ang + 0.5), hy - head * Math.sin(ang + 0.5));
+
+                // هالهٔ تیره + خط سفید: روی هر نقشه خوانا است
+                ctx.strokeStyle = "rgba(0,0,0,0.55)";
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+            }
+        }
+
+    }
+
+    let arrowsPending = false;
+
+    function scheduleArrows() {
+
+        if (arrowsPending) {
+            return;
+        }
+
+        arrowsPending = true;
+
+        requestAnimationFrame(() => {
+            arrowsPending = false;
+
+            try {
+                drawArrows();
+            } catch (error) {
+                console.warn("Wind arrows failed:", error);
+                clearArrows();
+            }
+        });
+
+    }
+
+
     function sampleAt(lng, lat) {
 
         const area = state.area;
@@ -1836,6 +2089,10 @@
         }
 
         state.eventsBound = true;
+
+        // فلش‌ها با حرکت / چرخش / تغییر اندازهٔ نقشه دوباره رسم می‌شوند (حداکثر یک بار در هر فریم)
+        map3d.on("move", scheduleArrows);
+        map3d.on("resize", scheduleArrows);
 
         map3d.on("click", event => {
 
@@ -2219,6 +2476,7 @@
                     <button type="button" class="wx3d-mode" data-mode="wind" aria-pressed="false">💨 سرعت باد</button>
                     <button type="button" class="wx3d-mode" data-mode="precipitation" aria-pressed="false">🌧️ بارش</button>
                     <button type="button" class="wx3d-mode" data-mode="thunder" aria-pressed="false">⚡ رعد و برق</button>
+                    <button type="button" class="wx3d-mode active" id="wx3d-arrows" aria-pressed="true" hidden>➤ فلش جهت باد</button>
                     <label class="wx3d-legend-toggle">
                         <input type="checkbox" id="wx3d-legend-chk">
                         <span>راهنما</span>
@@ -2273,7 +2531,15 @@
         dom.overlay = overlay;
         dom.loadbar = panel.querySelector("#wx3d-loadbar");
         dom.body = panel.querySelector("#wx3d-body");
-        dom.modeButtons = Array.from(panel.querySelectorAll(".wx3d-mode"));
+        dom.modeButtons = Array.from(panel.querySelectorAll(".wx3d-mode[data-mode]"));
+        dom.arrowsBtn = panel.querySelector("#wx3d-arrows");
+
+        dom.arrowsBtn.addEventListener("click", () => {
+            state.arrows = !state.arrows;
+            dom.arrowsBtn.classList.toggle("active", state.arrows);
+            dom.arrowsBtn.setAttribute("aria-pressed", state.arrows ? "true" : "false");
+            scheduleArrows();
+        });
         dom.enable = toggle.querySelector("#wx3d-enable");
 
         /* phones: the colour legend + opacity box is hidden until this is ticked */
