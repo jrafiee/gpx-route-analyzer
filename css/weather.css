@@ -1508,3 +1508,33 @@ body .map3d-base-ctrl.ctrl-mini {
     #map-container .map-toolbar .map-view-button .ico { width: 13px; height: 13px; }
     #map-container .map-toolbar .map-check-btn input { width: 15px; height: 15px; }
 }
+
+
+/* =========================================================
+   Wind arrows checkbox (3D weather layer; only in the wind mode)
+   desktop: inside the legend box / phones: in the button row
+   ========================================================= */
+
+.wx3d-arrows-desk {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+}
+
+.wx3d-arrows-desk input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary-blue); cursor: pointer; }
+
+.wx3d-panel:not(.is-wind) .wx3d-arrows-desk,
+.wx3d-panel:not(.is-wind) .wx3d-arrows-mob { display: none; }
+
+@media (max-width: 900px) {
+
+    .wx3d-arrows-desk { display: none; }
+
+    /* in the wind mode the row has 7 items: 4 columns keep it at two rows */
+    .wx3d-panel.is-wind .wx3d-modes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .wx3d-panel.is-wind .wx3d-mode { font-size: 10.5px; }
+}

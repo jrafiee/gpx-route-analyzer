@@ -1759,9 +1759,7 @@
         // با خاموش بودن، کل بدنه (اسلایدر زمان، کدری، راهنما) پنهان است
         dom.body.hidden = mode === "off";
 
-        if (dom.arrowsBtn) {
-            dom.arrowsBtn.hidden = mode !== "wind";
-        }
+        dom.panel.classList.toggle("is-wind", mode === "wind");
         setOverlayVisible(mode !== "off");
         dom.panel.classList.toggle("is-on", mode !== "off");
 
@@ -2476,10 +2474,13 @@
                     <button type="button" class="wx3d-mode" data-mode="wind" aria-pressed="false">💨 سرعت باد</button>
                     <button type="button" class="wx3d-mode" data-mode="precipitation" aria-pressed="false">🌧️ بارش</button>
                     <button type="button" class="wx3d-mode" data-mode="thunder" aria-pressed="false">⚡ رعد و برق</button>
-                    <button type="button" class="wx3d-mode active" id="wx3d-arrows" aria-pressed="true" hidden>➤ فلش جهت باد</button>
                     <label class="wx3d-legend-toggle">
                         <input type="checkbox" id="wx3d-legend-chk">
                         <span>راهنما</span>
+                    </label>
+                    <label class="wx3d-legend-toggle wx3d-arrows-mob">
+                        <input type="checkbox" class="wx3d-arrows-chk" checked>
+                        <span>فلش باد</span>
                     </label>
                 </div>
 
@@ -2494,6 +2495,11 @@
                 <div class="wx3d-card wx3d-card-split">
 
                     <div id="wx3d-legend" class="wx3d-legend"></div>
+
+                    <label class="wx3d-arrows-desk">
+                        <input type="checkbox" class="wx3d-arrows-chk" checked>
+                        <span>فلش جهت باد</span>
+                    </label>
 
                     <label class="wx3d-opacity">
                         <span>کدری لایه</span>
@@ -2532,13 +2538,18 @@
         dom.loadbar = panel.querySelector("#wx3d-loadbar");
         dom.body = panel.querySelector("#wx3d-body");
         dom.modeButtons = Array.from(panel.querySelectorAll(".wx3d-mode[data-mode]"));
-        dom.arrowsBtn = panel.querySelector("#wx3d-arrows");
 
-        dom.arrowsBtn.addEventListener("click", () => {
-            state.arrows = !state.arrows;
-            dom.arrowsBtn.classList.toggle("active", state.arrows);
-            dom.arrowsBtn.setAttribute("aria-pressed", state.arrows ? "true" : "false");
-            scheduleArrows();
+        /* دو چک‌باکس (دسکتاپ: باکس راهنما، موبایل: ردیف دکمه‌ها) با هم هماهنگ‌اند */
+        const arrowChecks = Array.from(panel.querySelectorAll(".wx3d-arrows-chk"));
+
+        arrowChecks.forEach(input => {
+            input.checked = state.arrows;
+
+            input.addEventListener("change", () => {
+                state.arrows = input.checked;
+                arrowChecks.forEach(other => { other.checked = state.arrows; });
+                scheduleArrows();
+            });
         });
         dom.enable = toggle.querySelector("#wx3d-enable");
 
