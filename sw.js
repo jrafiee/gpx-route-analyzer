@@ -1,5 +1,5 @@
 /* Service Worker - Mountain Route Compare */
-const VERSION = "v38";
+const VERSION = "v39";
 const SHELL_CACHE = "mrc-shell-" + VERSION;
 const RUNTIME_CACHE = "mrc-runtime-" + VERSION;
 
@@ -44,7 +44,7 @@ const SHELL_FILES = [
   // own copies of the libraries (missing files are simply skipped)
   "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css",
   "vendor/leaflet/images/layers.png", "vendor/leaflet/images/layers-2x.png",
-  "vendor/maplibre/maplibre-gl.mjs", "vendor/maplibre/maplibre-gl.css"
+  "vendor/maplibre/maplibre-gl.mjs", "vendor/maplibre/maplibre-gl-shared.mjs", "vendor/maplibre/maplibre-gl.css"
   // images/header.jpg is cached on first use (it is not loaded on phones)
 ];
 
