@@ -135,6 +135,10 @@ async function initializeApplication() {
 
     await ensureLibraries();
 
+    if (!window.L) {
+        showAppToast("کتابخانهٔ نقشه بارگذاری نشد؛ بخش نقشه تا برقراری اتصال اینترنت کار نمی‌کند.", "error", 10000);
+    }
+
     loadHeroImage();
 
     initializeTheme();

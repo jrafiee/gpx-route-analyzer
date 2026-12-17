@@ -69,6 +69,252 @@ function hookFunction(name, after) {
 }
 
 
+
+/* =========================================================
+   Loading / error feedback (shared by all files)
+   ========================================================= */
+
+/* short message at the bottom of the screen (kind: "" | "ok" | "warn" | "error") */
+let appToastTimer = null;
+
+function showAppToast(text, kind, ms) {
+    let el = document.getElementById("app-toast");
+
+    if (!el) {
+        el = document.createElement("div");
+        el.id = "app-toast";
+        el.setAttribute("role", "status");
+        el.setAttribute("aria-live", "polite");
+        document.body.appendChild(el);
+    }
+
+    el.textContent = text;
+    el.className = "app-toast visible" + (kind ? " " + kind : "");
+
+    clearTimeout(appToastTimer);
+    appToastTimer = setTimeout(() => el.classList.remove("visible"), ms || 7000);
+}
+
+/* "busy" banner for long jobs (shown only if a job lasts > 0.4 s) */
+const appBusyJobs = new Map();
+let appBusyShowTimer = null;
+
+function renderAppBusy() {
+    let el = document.getElementById("app-busy");
+
+    if (appBusyJobs.size === 0) {
+        if (el) { el.hidden = true; }
+        return;
+    }
+
+    if (!el) {
+        el = document.createElement("div");
+        el.id = "app-busy";
+        el.className = "app-busy";
+        el.setAttribute("role", "status");
+        el.setAttribute("aria-live", "polite");
+        el.innerHTML = '<span class="app-spinner" aria-hidden="true"></span><span class="app-busy-text"></span>';
+        document.body.appendChild(el);
+    }
+
+    const texts = Array.from(appBusyJobs.values());
+
+    el.querySelector(".app-busy-text").textContent =
+        texts[texts.length - 1] + (texts.length > 1 ? " (+" + (texts.length - 1) + ")" : "");
+
+    el.hidden = false;
+}
+
+function setAppBusy(key, text) {
+    appBusyJobs.set(key, text);
+
+    const el = document.getElementById("app-busy");
+
+    if (el && !el.hidden) {
+        renderAppBusy();
+        return;
+    }
+
+    if (!appBusyShowTimer) {
+        appBusyShowTimer = setTimeout(() => {
+            appBusyShowTimer = null;
+            renderAppBusy();
+        }, 400);
+    }
+}
+
+function clearAppBusy(key) {
+    appBusyJobs.delete(key);
+
+    if (appBusyJobs.size === 0) {
+        clearTimeout(appBusyShowTimer);
+        appBusyShowTimer = null;
+    }
+
+    renderAppBusy();
+}
+
+/*
+ * Small status badge on top of a map: "loading" (spinner, after a short
+ * delay, text changes when it takes long) and "error" (optional retry).
+ */
+function createMapStatus(container) {
+    if (!container) {
+        return null;
+    }
+
+    const el = document.createElement("div");
+
+    el.className = "map-busy";
+    el.hidden = true;
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    container.appendChild(el);
+
+    let kind = "";
+    let showTimer = null;
+    let slowTimer = null;
+    let hideTimer = null;
+
+    function render(text, k, onRetry) {
+        kind = k;
+        el.className = "map-busy " + k;
+        el.textContent = "";
+
+        if (k === "busy") {
+            const spinner = document.createElement("span");
+            spinner.className = "app-spinner";
+            spinner.setAttribute("aria-hidden", "true");
+            el.appendChild(spinner);
+        }
+
+        const message = document.createElement("span");
+        message.textContent = text;
+        el.appendChild(message);
+
+        if (typeof onRetry === "function") {
+            const retry = document.createElement("button");
+            retry.type = "button";
+            retry.className = "map-busy-retry";
+            retry.textContent = "↻ تلاش دوباره";
+            retry.addEventListener("click", onRetry);
+            el.appendChild(retry);
+        }
+
+        el.hidden = false;
+    }
+
+    function clearTimers() {
+        clearTimeout(showTimer);
+        clearTimeout(slowTimer);
+        clearTimeout(hideTimer);
+    }
+
+    return {
+        busy(text, delay) {
+            // a visible error stays until it is retried / dismissed
+            if (!el.hidden && kind === "error") {
+                return;
+            }
+
+            if (!el.hidden && kind === "busy") {
+                return;
+            }
+
+            clearTimeout(showTimer);
+            clearTimeout(slowTimer);
+
+            showTimer = setTimeout(() => {
+                render(text, "busy");
+
+                slowTimer = setTimeout(() => {
+                    if (kind === "busy") {
+                        render("بارگذاری نقشه طول کشیده است؛ اتصال اینترنت ضعیف است. هنوز در حال تلاش هستیم…", "busy");
+                    }
+                }, 15000);
+            }, delay == null ? 500 : delay);
+        },
+
+        done() {
+            clearTimeout(showTimer);
+            clearTimeout(slowTimer);
+
+            if (kind === "busy") {
+                el.hidden = true;
+                kind = "";
+            }
+        },
+
+        error(text, onRetry) {
+            clearTimers();
+            render(text, "error", onRetry);
+
+            if (typeof onRetry !== "function") {
+                hideTimer = setTimeout(() => {
+                    el.hidden = true;
+                    kind = "";
+                }, 9000);
+            }
+        },
+
+        clear() {
+            clearTimers();
+            el.hidden = true;
+            kind = "";
+        }
+    };
+}
+
+/*
+ * Phones: a layer box (map type, satellite image, ...) shrinks to a thin
+ * vertical strip with only the radio buttons. A tap on it opens the full
+ * box; a tap anywhere else (the map) shrinks it again.
+ */
+function enableMiniLayerControl(box) {
+    if (!box || box._miniBound) {
+        return;
+    }
+
+    box._miniBound = true;
+
+    const query = window.matchMedia("(max-width: 900px)");
+
+    function sync() {
+        if (!query.matches) {
+            box.classList.remove("ctrl-mini", "ctrl-open");
+        } else if (!box.classList.contains("ctrl-open")) {
+            box.classList.add("ctrl-mini");
+        }
+    }
+
+    box.addEventListener("click", event => {
+        if (!box.classList.contains("ctrl-mini")) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        box.classList.remove("ctrl-mini");
+        box.classList.add("ctrl-open");
+    }, true);
+
+    document.addEventListener("pointerdown", event => {
+        if (box.classList.contains("ctrl-open") && !box.contains(event.target)) {
+            box.classList.remove("ctrl-open");
+            sync();
+        }
+    });
+
+    if (query.addEventListener) {
+        query.addEventListener("change", sync);
+    } else if (query.addListener) {
+        query.addListener(sync);
+    }
+
+    sync();
+}
+
 /*
  * One row above the map for the optional tools (offline download,
  * weather layer). Each tool adds a toggle to the bar and, when it is

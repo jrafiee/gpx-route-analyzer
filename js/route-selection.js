@@ -6,6 +6,53 @@
                           editable by the user, always unique)
    ========================================================= */
 
+/* readable reason of a failed route file */
+function describeRouteError(error) {
+
+    const message = String((error && error.message) || error || "");
+
+    if (/Invalid file/i.test(message)) {
+        return "ساختار فایل معتبر نیست.";
+    }
+
+    if (/enough valid points/i.test(message)) {
+        return "مسیر نقطهٔ معتبر (دارای مختصات و ارتفاع) کافی ندارد.";
+    }
+
+    if (/Not enough valid distance/i.test(message)) {
+        return "داده‌های مسافتی مسیر کافی نیست.";
+    }
+
+    if (/Expected a GPX or KML/i.test(message)) {
+        return "فقط فایل GPX یا KML پشتیبانی می‌شود.";
+    }
+
+    return "خطای ناشناخته در خواندن فایل.";
+
+}
+
+/* lets the browser paint the "loading" state before heavy work starts */
+function nextPaint() {
+
+    return new Promise(resolve => {
+
+        let done = false;
+
+        const go = () => {
+            if (!done) {
+                done = true;
+                resolve();
+            }
+        };
+
+        requestAnimationFrame(() => setTimeout(go, 0));
+        setTimeout(go, 100);
+
+    });
+
+}
+
+
 function initializeRouteSelection() {
 
     const input = document.getElementById("gpx-file-input");
@@ -140,7 +187,19 @@ async function addGpxFile(file, options = {}) {
     // temporary name while the file is being read
     addSelectedRoute(file, options.title || routeBaseName(file.name));
 
+    const pendingItem = findSelectedRouteItem(file.name);
+
+    if (pendingItem) {
+        pendingItem.classList.add("loading");
+    }
+
+    const busyKey = "route:" + file.name;
+
+    setAppBusy(busyKey, "در حال خواندن و تحلیل مسیر «" + routeBaseName(file.name) + "»…");
+
     try {
+
+        await nextPaint();
 
         const route = await loadRouteFile(file);
 
@@ -158,6 +217,12 @@ async function addGpxFile(file, options = {}) {
 
         setSelectedRouteTitle(file.name, title);
 
+        clearAppBusy(busyKey);
+
+        if (pendingItem) {
+            pendingItem.classList.remove("loading");
+        }
+
         saveRouteToStorage(file, title);
 
         // while saved routes are being restored one redraw at the end is enough
@@ -168,6 +233,14 @@ async function addGpxFile(file, options = {}) {
     } catch (error) {
 
         console.error("Route analysis error:", error);
+
+        clearAppBusy(busyKey);
+
+        showAppToast(
+            "بارگذاری «" + file.name + "» ناموفق بود: " + describeRouteError(error),
+            "error",
+            9000
+        );
 
         selectedFiles =
             selectedFiles.filter(
@@ -276,35 +349,73 @@ async function handleDefaultRouteChange() {
 
     }
 
+    const checkbox = this;
+    const label = checkbox.closest("label");
+    const name = checkbox.dataset.name;
+    const busyKey = "default:" + name;
+
+    if (label) {
+        label.classList.add("loading");
+    }
+
+    setAppBusy(busyKey, "در حال دریافت مسیر «" + name + "»…");
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30000);
+
     try {
 
         const response =
             await fetch(
-                encodeURI(this.dataset.file),
-                { cache: "no-cache" }
+                encodeURI(checkbox.dataset.file),
+                { cache: "no-cache", signal: controller.signal }
             );
 
         if (!response.ok) {
-            throw new Error(`Cannot load GPX: ${this.dataset.file}`);
+            throw new Error(`Cannot load GPX: ${checkbox.dataset.file}`);
         }
 
         const blob = await response.blob();
 
+        clearTimeout(timer);
+
         const file =
             new File(
                 [blob],
-                this.dataset.name + ".gpx",
+                name + ".gpx",
                 { type: "application/gpx+xml" }
             );
 
         // default routes keep their own (clean) names
-        await addGpxFile(file, { title: this.dataset.name });
+        await addGpxFile(file, { title: name });
 
     } catch (error) {
 
         console.error("Default GPX loading error:", error);
 
-        this.checked = false;
+        checkbox.checked = false;
+
+        let text;
+
+        if (error && error.name === "AbortError") {
+            text = "دریافت مسیر «" + name + "» بیش از حد طول کشید؛ اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.";
+        } else if (!navigator.onLine) {
+            text = "اتصال اینترنت برقرار نیست؛ مسیر «" + name + "» دریافت نشد.";
+        } else {
+            text = "دریافت مسیر «" + name + "» ناموفق بود؛ کمی بعد دوباره تلاش کنید.";
+        }
+
+        showAppToast(text, "error", 9000);
+
+    } finally {
+
+        clearTimeout(timer);
+
+        clearAppBusy(busyKey);
+
+        if (label) {
+            label.classList.remove("loading");
+        }
 
     }
 
@@ -339,6 +450,8 @@ function addSelectedRoute(file, title) {
         <span class="route-number"></span>
 
         <span class="selected-route-name"></span>
+
+        <span class="route-spin" aria-hidden="true"></span>
 
         <button type="button" class="route-action route-rename"
                 title="ویرایش نام" aria-label="ویرایش نام">✎</button>

@@ -51,6 +51,15 @@ function loadMapLibre() {
 
 
 let map3dLoading = false;
+let map3dStatus = null;
+
+function getMap3dStatus() {
+    if (!map3dStatus) {
+        map3dStatus = createMapStatus(document.getElementById("map-3d"));
+    }
+
+    return map3dStatus;
+}
 
 function initialize3DMap() {
     if (map3d || map3dInitialized || map3dLoading) {
@@ -59,7 +68,18 @@ function initialize3DMap() {
 
     map3dLoading = true;
 
-    loadMapLibre()
+    const status = getMap3dStatus();
+
+    if (status) {
+        status.clear();
+        status.busy("در حال بارگذاری نقشهٔ سه‌بعدی…", 200);
+    }
+
+    Promise.race([
+        loadMapLibre(),
+        new Promise((resolve, reject) =>
+            setTimeout(() => reject(new Error("timeout")), 30000))
+    ])
         .then(() => {
             map3dLoading = false;
             createMap3D();
@@ -67,6 +87,18 @@ function initialize3DMap() {
         .catch(error => {
             map3dLoading = false;
             console.error("MapLibre GL JS could not be loaded:", error);
+
+            if (status) {
+                status.error(
+                    navigator.onLine
+                        ? "نقشهٔ سه‌بعدی بارگذاری نشد؛ کمی بعد دوباره تلاش کنید."
+                        : "اتصال اینترنت برقرار نیست؛ نقشهٔ سه‌بعدی بارگذاری نشد.",
+                    () => {
+                        status.clear();
+                        initialize3DMap();
+                    }
+                );
+            }
         });
 }
 
@@ -102,30 +134,20 @@ const GPX_LIFT_M = 5;   // slightly above the surface so GPX/DEM differences do 
 
 const GPX_ELEVATION_KEY = "map3d-gpx-ele";
 
-let gpxElevationOn = (function () {
-    try { return localStorage.getItem(GPX_ELEVATION_KEY) !== "0"; }
-    catch (e) { return true; }
-})();
+/* always off at start (not saved between sessions) */
+let gpxElevationOn = false;
 
 
 /* latest Sentinel-2 images (js/sentinel2.js): on / off on top of any base layer */
 const S2_ON = typeof isSentinel2Enabled === "function" && isSentinel2Enabled();
 const S2_STORAGE_KEY = "map3d-s2";
 
-let sentinel3DOn = (function () {
-    try {
-        return localStorage.getItem(S2_STORAGE_KEY) === "1";
-    } catch (e) {
-        return false;
-    }
-})();
+/* always off at start (not saved between sessions) */
+let sentinel3DOn = false;
 
 function applySentinel3D(on) {
     sentinel3DOn = !!on;
 
-    try {
-        localStorage.setItem(S2_STORAGE_KEY, sentinel3DOn ? "1" : "0");
-    } catch (e) { /* ignore */ }
 
     if (map3d && map3d.getLayer("s2-overlay")) {
         map3d.setLayoutProperty("s2-overlay", "visibility", sentinel3DOn ? "visible" : "none");
@@ -392,7 +414,27 @@ function createMap3D() {
         "bottom-left"
     );
 
-    map3d.addControl(createBaseLayerControl(), "top-right");
+    const baseControl = createBaseLayerControl();
+
+    map3d.addControl(baseControl, "top-right");
+
+    /* phones: thin strip with radio buttons, opens on tap */
+    enableMiniLayerControl(baseControl._container);
+
+    const status = getMap3dStatus();
+
+    if (status) {
+        status.busy("در حال بارگذاری نقشه و ارتفاع زمین…", 200);
+
+        map3d.on("dataloading", () => status.busy("در حال بارگذاری نقشه و ارتفاع زمین…"));
+        map3d.on("idle", () => status.done());
+
+        setTimeout(() => {
+            if (!map3dInitialized) {
+                status.error("بارگذاری نقشهٔ سه‌بعدی طولانی شده است؛ اتصال اینترنت را بررسی کنید. هنوز در حال تلاش هستیم…");
+            }
+        }, 25000);
+    }
 
     map3d.on("load", function () {
         map3d.setTerrain({ source: "dem", exaggeration: TERRAIN_EXAGGERATION });
@@ -423,7 +465,27 @@ function createMap3D() {
         drawRoutesOn3DMap(analysisResults);
     });
 
-    map3d.on("error", event => console.error("3D map error:", event));
+    let tileErrors = 0;
+    let tileErrorWindow = 0;
+
+    map3d.on("error", event => {
+        console.error("3D map error:", event);
+
+        const now = Date.now();
+
+        if (now - tileErrorWindow > 8000) {
+            tileErrorWindow = now;
+            tileErrors = 0;
+        }
+
+        if (++tileErrors === 6 && status) {
+            status.error(
+                navigator.onLine
+                    ? "بخشی از نقشه (تصویر یا ارتفاع زمین) بارگذاری نشد؛ ممکن است سرور نقشه در دسترس نباشد."
+                    : "اتصال اینترنت برقرار نیست؛ فقط بخش‌هایی از نقشه که قبلاً دیده یا دانلود شده‌اند نمایش داده می‌شود."
+            );
+        }
+    });
 }
 
 
@@ -736,9 +798,6 @@ function setGpxRouteData(features) {
 function applyGpxElevationMode(on) {
     gpxElevationOn = !!on;
 
-    try {
-        localStorage.setItem(GPX_ELEVATION_KEY, gpxElevationOn ? "1" : "0");
-    } catch (e) { /* ignore */ }
 
     if (map3d && map3d.getLayer("routes-3d")) {
         map3d.setPaintProperty("routes-3d", "line-opacity", gpxElevationOn ? 0 : 0.95);

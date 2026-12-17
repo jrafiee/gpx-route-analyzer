@@ -2219,6 +2219,10 @@
                     <button type="button" class="wx3d-mode" data-mode="wind" aria-pressed="false">💨 سرعت باد</button>
                     <button type="button" class="wx3d-mode" data-mode="precipitation" aria-pressed="false">🌧️ بارش</button>
                     <button type="button" class="wx3d-mode" data-mode="thunder" aria-pressed="false">⚡ رعد و برق</button>
+                    <label class="wx3d-legend-toggle">
+                        <input type="checkbox" id="wx3d-legend-chk">
+                        <span>راهنما</span>
+                    </label>
                 </div>
 
             </div>
@@ -2271,6 +2275,11 @@
         dom.body = panel.querySelector("#wx3d-body");
         dom.modeButtons = Array.from(panel.querySelectorAll(".wx3d-mode"));
         dom.enable = toggle.querySelector("#wx3d-enable");
+
+        /* phones: the colour legend + opacity box is hidden until this is ticked */
+        panel.querySelector("#wx3d-legend-chk").addEventListener("change", event => {
+            panel.classList.toggle("show-legend", event.target.checked);
+        });
 
         dom.enable.addEventListener("change", () => {
 

@@ -184,6 +184,21 @@ function attachTileFallback(leafletMap, layers, activeName, order) {
    2D map
    ========================================================= */
 
+let map2dStatus = null;
+
+/* spinner while the tiles of a layer are loading */
+function bindLayerLoading(status, layers) {
+    if (!status) {
+        return;
+    }
+
+    layers.forEach(layer => {
+        layer.on("loading", () => status.busy("در حال بارگذاری نقشه…"));
+        layer.on("load", () => status.done());
+    });
+}
+
+
 function initializeMap() {
     if (map) {
         return;
@@ -207,10 +222,28 @@ function initializeMap() {
         overlays[SENTINEL2_LABEL] = createSentinel2LeafletLayer();
     }
 
-    L.control.layers(baseLayers, overlays, {
+    const layersControl = L.control.layers(baseLayers, overlays, {
         position: "topright",
         collapsed: false
     }).addTo(map);
+
+    /* phones: thin strip with radio buttons, opens on tap */
+    enableMiniLayerControl(layersControl.getContainer());
+
+    /* loading spinner + switch to another layer when tiles fail */
+    map2dStatus = createMapStatus(map.getContainer());
+
+    bindLayerLoading(
+        map2dStatus,
+        Object.values(baseLayers).concat(Object.values(overlays))
+    );
+
+    attachTileFallback(
+        map,
+        baseLayers,
+        "خیابانی",
+        ["خیابانی", "توپوگرافی", "ماهواره‌ای"]
+    );
 
     enableTwoFingerGestures(map);
 
