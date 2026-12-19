@@ -28,7 +28,8 @@ const SENTINEL2 = {
     layer: "TRUE_COLOR",            // a Sentinel-2 L2A layer of that configuration
     sendEvalscript: true,
     days: 60,                       // look back this many days
-    maxCloud: 30,                   // max cloud cover of a scene (%)
+    maxCloud: 30,                   // default max cloud cover (%) of the 2D map (slider)
+    maxCloud3d: 5,                  // default max cloud cover (%) of the 3D map (slider)
     maxNativeZoom: 15,              // 10 m pixels: higher zooms are scaled (saves quota)
     minZoom: 9,                     // no requests for very large areas
     radiusKm: 3,                    // only tiles this close to a route (0 = no limit)
@@ -69,6 +70,9 @@ const sRGB = (c) => c <= 0.0031308 ? (12.92 * c) : (1.055 * Math.pow(c, 0.416666
 
 const SENTINEL2_LABEL = "آخرین تصویر ماهواره";
 
+/* max cloud cover (%) chosen with the slider, one value per map */
+const s2Cloud = { "2d": SENTINEL2.maxCloud, "3d": SENTINEL2.maxCloud3d };
+
 function isSentinel2Enabled() {
     return typeof SENTINEL2.instanceId === "string" && SENTINEL2.instanceId.trim() !== "";
 }
@@ -82,13 +86,13 @@ function sentinel2TimeRange() {
 }
 
 /* WMS parameters shared by the 2D and the 3D map (lower-case keys) */
-function sentinel2Params() {
+function sentinel2Params(kind) {
     const params = {
         layers: SENTINEL2.layer,
         format: "image/png",
         transparent: "true",
         time: sentinel2TimeRange(),
-        maxcc: String(SENTINEL2.maxCloud),
+        maxcc: String(s2Cloud[kind === "3d" ? "3d" : "2d"]),
         priority: "mostRecent",
         showlogo: "false"
     };
@@ -226,9 +230,14 @@ function createSentinel2LeafletLayer() {
         maxNativeZoom: SENTINEL2.maxNativeZoom,
         crossOrigin: true,
         attribution: SENTINEL2.attribution
-    }, sentinel2Params()));
+    }, sentinel2Params("2d")));
 
     s2LeafletLayers.push(layer);
+
+    // cloud-cover slider (map-2d.js puts it into the layers control)
+    const box = sentinel2CreateCloudBox("2d");
+
+    layer._s2Box = box;
 
     // date / time badge while the layer is switched on
     let badgeHost = null;
@@ -236,9 +245,13 @@ function createSentinel2LeafletLayer() {
     layer.on("add", () => {
         badgeHost = layer._map ? layer._map.getContainer() : null;
         sentinel2BadgeVisible("2d", true, badgeHost);
+        box.hidden = false;
     });
 
-    layer.on("remove", () => sentinel2BadgeVisible("2d", false, badgeHost));
+    layer.on("remove", () => {
+        sentinel2BadgeVisible("2d", false, badgeHost);
+        box.hidden = true;
+    });
 
     return layer;
 }
@@ -264,7 +277,7 @@ function sentinel2TileUrlForBbox(bbox) {
         width: "256",
         height: "256",
         styles: ""
-    }, sentinel2Params());
+    }, sentinel2Params("3d"));
 
     const query = Object.entries(params)
         .map(([key, value]) => key.toUpperCase() + "=" + encodeURIComponent(value))
@@ -325,7 +338,7 @@ async function sentinel2LoadTile(params, abortController) {
 }
 
 function sentinel2TilesTemplate() {
-    return ["s2://{z}/{x}/{y}?v=" + s2Corridor.version];
+    return ["s2://{z}/{x}/{y}?v=" + s2Corridor.version + "&cc=" + s2Cloud["3d"]];
 }
 
 /* raster source for the 3D map (call after MapLibre is loaded) */
@@ -362,7 +375,10 @@ function sentinel2Attach3D(mapObj) {
    If the lookup fails the badge is simply not shown.
    ========================================================= */
 
-const s2Info = { key: "", state: "idle", iso: "", cloud: null, gen: 0 };
+function s2NewInfo() { return { key: "", state: "idle", iso: "", cloud: null, gen: 0 }; }
+
+/* one entry per map: each map has its own cloud limit */
+const s2Info = { "2d": s2NewInfo(), "3d": s2NewInfo() };
 const s2Visible = { "2d": false, "3d": false };
 const s2Badges = {};
 
@@ -385,7 +401,7 @@ function sentinel2Center() {
     return [(minLat + maxLat) / 2, (minLon + maxLon) / 2];
 }
 
-async function sentinel2FetchLatest(lat, lon) {
+async function sentinel2FetchLatest(lat, lon, maxCloud) {
     const to = new Date();
     const from = new Date(to.getTime() - SENTINEL2.days * 86400000);
     const iso = d => d.toISOString().slice(0, 19) + "Z";
@@ -413,7 +429,7 @@ async function sentinel2FetchLatest(lat, lon) {
 
     const items = (data.features || [])
         .map(f => f.properties || {})
-        .filter(p => p.datetime && !(Number(p["eo:cloud_cover"]) > SENTINEL2.maxCloud))
+        .filter(p => p.datetime && !(Number(p["eo:cloud_cover"]) > maxCloud))
         .sort((a, b) => Date.parse(b.datetime) - Date.parse(a.datetime));
 
     return items[0] || null;
@@ -437,7 +453,7 @@ function sentinel2FormatMoment(iso) {
 }
 
 function sentinel2RenderBadges() {
-    const moment = s2Info.state === "ok" ? sentinel2FormatMoment(s2Info.iso) : null;
+    const fa = v => Number(v).toLocaleString("fa-IR");
 
     Object.keys(s2Badges).forEach(kind => {
         const badge = s2Badges[kind];
@@ -446,11 +462,23 @@ function sentinel2RenderBadges() {
             return;
         }
 
-        const show = !!moment && s2Visible[kind];
+        const info = s2Info[kind];
+        const moment = info.state === "ok" ? sentinel2FormatMoment(info.iso) : null;
+        const empty = info.state === "none" && info.key !== "";
+        const show = s2Visible[kind] && (!!moment || empty);
 
         badge.hidden = !show;
 
         if (!show) {
+            return;
+        }
+
+        if (!moment) {
+            badge.innerHTML =
+                '<span aria-hidden="true">🛰️</span>' +
+                "<span>تصویری با ابرناکی تا " + fa(s2Cloud[kind]) + "٪ در " +
+                fa(SENTINEL2.days) + " روز اخیر پیدا نشد؛ اسلایدر را بالاتر ببرید</span>";
+            badge.title = "";
             return;
         }
 
@@ -461,56 +489,112 @@ function sentinel2RenderBadges() {
 
         badge.title =
             "زمان برداشت آخرین تصویر ماهواره‌ای (سنتینل ۲) به وقت تهران" +
-            (Number.isFinite(s2Info.cloud)
-                ? " · ابرناکی حدود " + Math.round(s2Info.cloud).toLocaleString("fa-IR") + "٪"
+            (Number.isFinite(info.cloud)
+                ? " · ابرناکی حدود " + fa(Math.round(info.cloud)) + "٪"
                 : "") +
             "\nتاریخ مربوط به مرکز محدودهٔ مسیر است؛ نقاط دیگر نقشه ممکن است تاریخ متفاوتی داشته باشند.";
     });
 }
 
-async function sentinel2EnsureInfo() {
+async function sentinel2EnsureInfo(kind) {
+    const info = s2Info[kind];
     const center = sentinel2Center();
 
     if (!center) {
-        s2Info.key = "";
-        s2Info.state = "none";
-        s2Info.gen++;
+        info.key = "";
+        info.state = "none";
+        info.gen++;
         sentinel2RenderBadges();
         return;
     }
 
-    const key = center[0].toFixed(2) + "," + center[1].toFixed(2);
+    const maxCloud = s2Cloud[kind];
+    const key = center[0].toFixed(2) + "," + center[1].toFixed(2) + "|" + maxCloud;
 
-    if (s2Info.key === key && s2Info.state !== "error") {
+    if (info.key === key && info.state !== "error") {
         return;
     }
 
-    s2Info.key = key;
-    s2Info.state = "loading";
+    info.key = key;
+    info.state = "loading";
 
-    const gen = ++s2Info.gen;
+    const gen = ++info.gen;
 
     try {
-        const item = await sentinel2FetchLatest(center[0], center[1]);
+        const item = await sentinel2FetchLatest(center[0], center[1], maxCloud);
 
-        if (gen !== s2Info.gen) {
+        if (gen !== info.gen) {
             return;
         }
 
         if (item) {
-            s2Info.state = "ok";
-            s2Info.iso = item.datetime;
-            s2Info.cloud = Number(item["eo:cloud_cover"]);
+            info.state = "ok";
+            info.iso = item.datetime;
+            info.cloud = Number(item["eo:cloud_cover"]);
         } else {
-            s2Info.state = "none";
+            info.state = "none";
         }
     } catch (error) {
-        if (gen !== s2Info.gen) {
+        if (gen !== info.gen) {
             return;
         }
 
         console.warn("Sentinel-2 date lookup failed:", error);
-        s2Info.state = "error";
+        info.state = "error";
+    }
+
+    sentinel2RenderBadges();
+}
+
+/* =========================================================
+   Cloud-cover slider (one box per map, kind: "2d" | "3d")
+   ========================================================= */
+
+function sentinel2CreateCloudBox(kind) {
+    const box = document.createElement("div");
+
+    box.className = "s2-cloud-box";
+    box.dataset.kind = kind;
+    box.hidden = true;
+
+    box.innerHTML =
+        '<div class="s2-cloud-head"><span>حداکثر پوشش ابر</span><b class="s2-cloud-val" dir="ltr"></b></div>' +
+        '<input class="s2-cloud-range" type="range" min="0" max="100" step="5" dir="ltr" aria-label="حداکثر پوشش ابر تصویر ماهواره">' +
+        '<div class="s2-cloud-hint">کمتر = آسمان صاف‌تر، ولی تصویر قدیمی‌تر</div>';
+
+    const input = box.querySelector("input");
+    const value = box.querySelector(".s2-cloud-val");
+
+    const show = () => { value.textContent = Number(input.value).toLocaleString("fa-IR") + "٪"; };
+
+    input.value = String(s2Cloud[kind]);
+    show();
+
+    input.addEventListener("input", show);
+    input.addEventListener("change", () => sentinel2SetCloud(kind, Number(input.value)));
+
+    return box;
+}
+
+function sentinel2SetCloud(kind, value) {
+    if (!Number.isFinite(value) || value === s2Cloud[kind]) {
+        return;
+    }
+
+    s2Cloud[kind] = value;
+
+    if (kind === "2d") {
+        s2LeafletLayers.forEach(layer => layer.setParams({ maxcc: String(value) }));
+    } else if (s2Source3DMap) {
+        const source = s2Source3DMap.getSource("sentinel2");
+
+        if (source && typeof source.setTiles === "function") {
+            source.setTiles(sentinel2TilesTemplate());
+        }
+    }
+
+    if (s2Visible[kind]) {
+        sentinel2EnsureInfo(kind);
     }
 
     sentinel2RenderBadges();
@@ -534,7 +618,7 @@ function sentinel2BadgeVisible(kind, on, container) {
     }
 
     if (on) {
-        sentinel2EnsureInfo();
+        sentinel2EnsureInfo(kind);
     }
 
     sentinel2RenderBadges();
@@ -565,7 +649,7 @@ function sentinel2RoutesChanged() {
 
     // the date belongs to the area of the routes
     if (s2Visible["2d"] || s2Visible["3d"]) {
-        sentinel2EnsureInfo();
+        ["2d", "3d"].forEach(k => { if (s2Visible[k]) { sentinel2EnsureInfo(k); } });
     }
 }
 

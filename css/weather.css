@@ -1538,3 +1538,41 @@ body .map3d-base-ctrl.ctrl-mini {
     .wx3d-panel.is-wind .wx3d-modes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .wx3d-panel.is-wind .wx3d-mode { font-size: 10.5px; }
 }
+
+
+/* =========================================================
+   Cloud-cover slider of the satellite image (js/sentinel2.js)
+   inside the 2D (Leaflet) and 3D layer boxes
+   ========================================================= */
+
+.s2-cloud-box {
+    margin-top: 6px;
+    padding: 6px 2px 2px;
+    border-top: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+    font-size: 12px;
+    direction: rtl;
+    text-align: right;
+    text-shadow: 0 0 3px var(--card-bg), 0 0 6px var(--card-bg);
+}
+
+.s2-cloud-box[hidden] { display: none; }
+
+.s2-cloud-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; }
+.s2-cloud-val { font-family: Consolas, "Courier New", monospace; }
+
+.s2-cloud-box .s2-cloud-range {
+    display: block;
+    width: 100%;
+    min-width: 150px;
+    height: 22px;
+    margin: 4px 0 0;
+    padding: 0;
+    accent-color: var(--primary-blue);
+    cursor: pointer;
+}
+
+.s2-cloud-hint { font-size: 10.5px; line-height: 1.6; color: var(--text-muted); }
+
+/* phones: the thin strip shows only radio buttons */
+.leaflet-control-layers.ctrl-mini .s2-cloud-box,
+.map3d-base-ctrl.ctrl-mini .s2-cloud-box { display: none; }

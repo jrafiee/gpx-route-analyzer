@@ -228,6 +228,17 @@ function initializeMap() {
     }).addTo(map);
 
     /* phones: thin strip with radio buttons, opens on tap */
+    /* cloud-cover slider under the "latest satellite image" row */
+    const s2Layer = overlays[SENTINEL2_LABEL];
+
+    if (s2Layer && s2Layer._s2Box) {
+        const list = layersControl.getContainer().querySelector(".leaflet-control-layers-list");
+
+        if (list) {
+            list.appendChild(s2Layer._s2Box);
+        }
+    }
+
     enableMiniLayerControl(layersControl.getContainer());
 
     /* loading spinner + switch to another layer when tiles fail */

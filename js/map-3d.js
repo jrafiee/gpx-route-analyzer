@@ -157,6 +157,10 @@ function applySentinel3D(on) {
         input.checked = sentinel3DOn;
     });
 
+    document.querySelectorAll('.s2-cloud-box[data-kind="3d"]').forEach(box => {
+        box.hidden = !sentinel3DOn;
+    });
+
     if (typeof sentinel2BadgeVisible === "function") {
         sentinel2BadgeVisible("3d", sentinel3DOn, document.getElementById("map-3d"));
     }
@@ -277,6 +281,8 @@ function createBaseLayerControl() {
                     "map3d-s2-input",
                     input => applySentinel3D(input.checked)
                 );
+
+                container.appendChild(sentinel2CreateCloudBox("3d"));
             }
 
             addRow(
